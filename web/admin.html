@@ -1,0 +1,581 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TAC Admin</title>
+<style>
+  :root { color-scheme:dark; --bg:#0D1220; --panel:#111729; --field:#141A2B; --orange:#FF7A2F; --muted:#A3ACC2; --subtle:#6B7590; --ring:#262E45;
+          --success:#3DD68C; --error:#FF6B6B; --blue:#5B8CFF; --violet:#B98CFF; --amber:#FFB547; --grey:#8A93A8;
+          --ease:cubic-bezier(.22,.61,.36,1); }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html, body { height:100%; }
+  body { background:var(--bg); color:#fff; font-family:Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size:14px; }
+  button, input, select { font-family:inherit; font-size:inherit; color:inherit; }
+  button { cursor:pointer; }
+  [hidden] { display:none !important; }
+  .muted { color:var(--muted); } .subtle { color:var(--subtle); }
+  .logo { display:inline-block; border:2px solid var(--orange); border-radius:9px; padding:2px 8px; color:var(--orange); font-weight:800; letter-spacing:.5px; }
+
+  /* ---------- login ---------- */
+  .login { min-height:100%; display:grid; place-items:center; padding:24px;
+           background:radial-gradient(circle at 50% 110%, rgba(255,122,47,.25), transparent 55%), var(--bg); }
+  .login form { width:100%; max-width:380px; background:var(--panel); border:1px solid var(--ring); border-radius:22px; padding:32px; }
+  .login h1 { font-size:26px; letter-spacing:-.6px; margin:18px 0 6px; }
+  .login p { margin-bottom:22px; }
+  .lfield { margin-bottom:14px; }
+  .lfield label { display:block; color:var(--muted); font-size:13px; font-weight:600; margin-bottom:8px; }
+  .lfield input { width:100%; height:48px; border-radius:12px; border:1px solid var(--ring); background:var(--field); padding:0 14px; outline:0; }
+  .lfield input:focus { border-color:var(--orange); }
+  .lerr { color:var(--error); font-size:13px; min-height:18px; margin-bottom:6px; }
+  .btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; height:40px; padding:0 16px; border-radius:12px;
+         border:1px solid var(--ring); background:none; font-weight:700; transition:opacity .15s, transform .15s var(--ease); }
+  .btn:active { transform:scale(.97); }
+  .btn.primary { background:var(--orange); border-color:var(--orange); color:var(--bg); }
+  .btn.danger { color:var(--error); border-color:rgba(255,107,107,.4); }
+  .btn.block { width:100%; height:50px; font-size:15px; }
+  .btn:disabled { opacity:.45; cursor:not-allowed; }
+
+  /* ---------- shell ---------- */
+  .shell { display:grid; grid-template-columns:232px 1fr; min-height:100%; }
+  aside { background:#0A0E19; border-right:1px solid var(--ring); padding:22px 14px; display:flex; flex-direction:column; gap:6px;
+          position:sticky; top:0; height:100vh; }
+  aside .brand { display:flex; align-items:center; gap:10px; padding:0 8px 18px; font-weight:700; }
+  aside .brand span:last-child { color:var(--muted); }
+  .nav-btn { display:flex; align-items:center; gap:12px; width:100%; height:44px; padding:0 12px; border:0; border-radius:12px; background:none;
+             color:var(--muted); font-weight:600; text-align:left; }
+  .nav-btn svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; flex:none; }
+  .nav-btn:hover { background:var(--field); color:#fff; }
+  .nav-btn[aria-current="page"] { background:rgba(255,122,47,.12); color:var(--orange); }
+  .nav-btn .count { margin-left:auto; min-width:22px; height:22px; padding:0 6px; border-radius:11px; background:var(--orange); color:var(--bg);
+                    font-size:12px; font-weight:800; display:grid; place-items:center; }
+  aside .me { margin-top:auto; display:flex; align-items:center; gap:10px; padding:12px 8px 0; border-top:1px solid var(--ring); }
+  .avatar { width:36px; height:36px; border-radius:50%; background:var(--orange); color:var(--bg); font-weight:800; display:grid; place-items:center; flex:none; }
+  aside .me div { flex:1; min-width:0; }
+  aside .me strong { display:block; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  aside .me button { border:0; background:none; color:var(--subtle); font-size:12px; padding:0; }
+  aside .me button:hover { color:var(--error); }
+
+  main { min-width:0; padding:28px 32px 48px; }
+  .top { display:flex; align-items:center; gap:16px; margin-bottom:24px; flex-wrap:wrap; }
+  .top h1 { font-size:26px; letter-spacing:-.6px; }
+  .top .demo { margin-left:auto; color:var(--subtle); font-size:12px; border:1px dashed var(--ring); border-radius:999px; padding:6px 12px; }
+
+  /* ---------- overview ---------- */
+  .kpis { display:grid; grid-template-columns:repeat(4, 1fr); gap:14px; margin-bottom:24px; }
+  .kpi { background:var(--panel); border:1px solid var(--ring); border-radius:18px; padding:18px; }
+  .kpi span { color:var(--muted); font-size:13px; }
+  .kpi strong { display:block; font-size:30px; font-weight:800; letter-spacing:-.5px; margin-top:6px; }
+  .kpi small { color:var(--subtle); font-size:12px; }
+  .grid2 { display:grid; grid-template-columns:1.6fr 1fr; gap:14px; }
+  .card { background:var(--panel); border:1px solid var(--ring); border-radius:18px; padding:18px; min-width:0; }
+  .card h2 { font-size:16px; margin-bottom:14px; display:flex; align-items:center; gap:8px; }
+  .card h2 .pill { font-size:12px; }
+  .attn { display:flex; align-items:center; gap:12px; padding:12px 0; border-top:1px solid var(--ring); }
+  .attn:first-of-type { border-top:0; }
+  .attn .info { flex:1; min-width:0; }
+  .attn strong { display:block; }
+  .attn .info span { color:var(--muted); font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; display:block; }
+  .empty { color:var(--muted); text-align:center; padding:24px 0; }
+  .avail { display:flex; align-items:center; gap:10px; padding:10px 0; border-top:1px solid var(--ring); }
+  .avail:first-of-type { border-top:0; }
+  .avail div { flex:1; min-width:0; }
+  .avail span { color:var(--muted); font-size:12px; }
+  .dot { width:8px; height:8px; border-radius:50%; flex:none; }
+
+  /* ---------- bookings ---------- */
+  .toolbar { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:14px; }
+  .tabs { display:flex; gap:6px; flex-wrap:wrap; }
+  .tabs button { height:34px; padding:0 12px; border-radius:17px; border:1px solid var(--ring); background:none; color:var(--muted); font-weight:700; font-size:13px; }
+  .tabs button[aria-selected="true"] { background:var(--orange); border-color:var(--orange); color:var(--bg); }
+  .search { margin-left:auto; display:flex; align-items:center; gap:8px; height:38px; padding:0 12px; border-radius:12px; border:1px solid var(--ring);
+            background:var(--field); min-width:240px; }
+  .search:focus-within { border-color:var(--orange); }
+  .search input { flex:1; min-width:0; border:0; background:none; outline:0; }
+  .search input::placeholder { color:var(--subtle); }
+  table { width:100%; border-collapse:collapse; }
+  .table-wrap { background:var(--panel); border:1px solid var(--ring); border-radius:18px; overflow:hidden; }
+  th { text-align:left; color:var(--subtle); font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.6px; padding:12px 14px;
+       border-bottom:1px solid var(--ring); white-space:nowrap; }
+  td { padding:14px; border-bottom:1px solid var(--ring); vertical-align:middle; }
+  tbody tr { cursor:pointer; transition:background .15s; }
+  tbody tr:hover { background:rgba(255,255,255,.02); }
+  tbody tr:last-child td { border-bottom:0; }
+  tbody tr.flash { animation:flash 1.6s ease-out; }
+  @keyframes flash { from { background:rgba(255,122,47,.18) } to { background:transparent } }
+  td strong { display:block; }
+  td.col-id strong { white-space:nowrap; }
+  td .sm { color:var(--muted); font-size:12px; margin-top:2px; display:block; }
+  .route { max-width:260px; }
+  .route span { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .pill { display:inline-flex; align-items:center; gap:6px; border-radius:999px; border:1px solid; padding:3px 9px; font-size:12px; font-weight:700; white-space:nowrap; }
+  .pill::before { content:""; width:6px; height:6px; border-radius:50%; background:currentColor; }
+  .you { display:inline-block; margin-left:6px; font-size:11px; font-weight:700; color:var(--orange); border:1px solid rgba(255,122,47,.4); border-radius:6px; padding:1px 5px; }
+
+  /* ---------- drawer ---------- */
+  .scrim { position:fixed; inset:0; background:rgba(0,0,0,.5); z-index:10; animation:fade .2s; }
+  @keyframes fade { from { opacity:0 } }
+  .drawer { position:fixed; top:0; right:0; bottom:0; width:min(460px, 100vw); background:var(--panel); border-left:1px solid var(--ring); z-index:11;
+            overflow-y:auto; padding:24px; animation:slide .28s var(--ease); }
+  @keyframes slide { from { transform:translateX(100%) } }
+  .drawer header { display:flex; align-items:center; gap:10px; margin-bottom:4px; }
+  .drawer header h2 { font-size:22px; letter-spacing:-.4px; }
+  .drawer header .x { margin-left:auto; width:36px; height:36px; border-radius:10px; border:1px solid var(--ring); background:none; font-size:16px; }
+  .drawer h3 { font-size:13px; color:var(--subtle); text-transform:uppercase; letter-spacing:.8px; margin:24px 0 10px; }
+  dl.details { display:grid; grid-template-columns:120px 1fr; gap:10px 14px; }
+  dl.details dt { color:var(--muted); }
+  dl.details dd { font-weight:600; word-break:break-word; }
+  .assign { display:flex; gap:10px; }
+  .assign select { flex:1; min-width:0; height:40px; border-radius:12px; border:1px solid var(--ring); background:var(--field); padding:0 10px; outline:0; }
+  .assign select:focus { border-color:var(--orange); }
+  .driver-card { display:flex; align-items:center; gap:12px; padding:12px; border-radius:14px; border:1px solid var(--ring); background:var(--field); }
+  .driver-card div { flex:1; }
+  .driver-card div span { color:var(--muted); font-size:12px; display:block; }
+  .actions { display:flex; gap:10px; flex-wrap:wrap; }
+  .hint { color:var(--subtle); font-size:12px; margin-top:8px; }
+  .history { list-style:none; }
+  .history li { display:flex; gap:12px; padding-bottom:14px; position:relative; }
+  .history li::before { content:""; width:10px; height:10px; border-radius:50%; background:var(--orange); margin-top:4px; flex:none; }
+  .history li:not(:last-child)::after { content:""; position:absolute; left:4px; top:16px; bottom:0; width:2px; background:var(--ring); }
+  .history time { display:block; color:var(--subtle); font-size:12px; }
+
+  /* ---------- drivers ---------- */
+  .drivers { display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:14px; }
+  .drv { background:var(--panel); border:1px solid var(--ring); border-radius:18px; padding:18px; }
+  .drv header { display:flex; align-items:center; gap:12px; margin-bottom:14px; }
+  .drv header div { flex:1; min-width:0; }
+  .drv header div span { color:var(--muted); font-size:12px; }
+  .drv dl { display:grid; grid-template-columns:auto 1fr; gap:6px 12px; font-size:13px; }
+  .drv dt { color:var(--subtle); }
+  .drv dd { text-align:right; font-weight:600; }
+
+  .toast { position:fixed; right:24px; bottom:24px; z-index:20; background:var(--panel); border:1px solid var(--ring); border-left:3px solid var(--orange);
+           border-radius:12px; padding:12px 16px; box-shadow:0 12px 30px rgba(0,0,0,.4); animation:slideup .25s var(--ease); max-width:360px; }
+  @keyframes slideup { from { transform:translateY(12px); opacity:0 } }
+
+  /* ---------- responsive ---------- */
+  @media (max-width:1100px) { .kpis { grid-template-columns:repeat(2, 1fr); } .grid2 { grid-template-columns:1fr; } }
+  @media (max-width:860px) {
+    .shell { grid-template-columns:1fr; }
+    aside { position:sticky; top:0; z-index:5; height:auto; flex-direction:row; align-items:center; padding:10px 12px; border-right:0; border-bottom:1px solid var(--ring); overflow-x:auto; }
+    aside .brand { padding:0 8px 0 0; }
+    aside .brand span:last-child { display:none; }
+    .nav-btn { width:auto; height:38px; white-space:nowrap; }
+    aside .me { margin:0 0 0 auto; border:0; padding:0; }
+    aside .me div { display:none; }
+    main { padding:20px 16px 40px; }
+    .search { min-width:0; width:100%; margin-left:0; }
+    thead { display:none; }
+    table, tbody, tr, td { display:block; width:100%; }
+    tbody tr { padding:12px 14px; border-bottom:1px solid var(--ring); }
+    td { border:0; padding:3px 0; }
+    td.col-vehicle, td.col-driver { display:inline-block; width:auto; margin-right:12px; }
+    .route { max-width:none; }
+  }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation:none !important; transition:none !important; } }
+</style>
+</head>
+<body>
+
+<!-- ================= LOGIN ================= -->
+<section class="login" id="login" hidden>
+  <form id="login-form" novalidate>
+    <span class="logo">TAC</span>
+    <h1>Admin sign in</h1>
+    <p class="muted">Manage bookings, drivers and deliveries.</p>
+    <div class="lfield"><label for="a-email">Work email</label><input id="a-email" type="email" autocomplete="username" placeholder="you@tac.in"></div>
+    <div class="lfield"><label for="a-pass">Password</label><input id="a-pass" type="password" autocomplete="current-password" placeholder="Password"></div>
+    <p class="lerr" id="login-err"></p>
+    <button class="btn primary block" type="submit">Sign in</button>
+    <p class="subtle" style="margin:14px 0 0;font-size:12px;text-align:center">Demo: any email and password works until there is a backend.</p>
+  </form>
+</section>
+
+<!-- ================= APP ================= -->
+<div class="shell" id="app" hidden>
+  <aside>
+    <div class="brand"><span class="logo">TAC</span><span>Admin</span></div>
+    <button class="nav-btn" data-page="overview">
+      <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="2"/><rect x="14" y="3" width="7" height="5" rx="2"/><rect x="14" y="12" width="7" height="9" rx="2"/><rect x="3" y="16" width="7" height="5" rx="2"/></svg>Overview</button>
+    <button class="nav-btn" data-page="bookings">
+      <svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="14" rx="2"/><path d="M3 7l2-4h14l2 4M10 12h4"/></svg>Bookings<span class="count" id="new-count" hidden></span></button>
+    <button class="nav-btn" data-page="drivers">
+      <svg viewBox="0 0 24 24"><path d="M3 17V7a1 1 0 0 1 1-1h10v11"/><path d="M14 10h4l3 3v4h-7"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></svg>Drivers</button>
+    <div class="me"><span class="avatar" id="me-avatar">A</span><div><strong id="me-name">Admin</strong><button id="logout">Sign out</button></div></div>
+  </aside>
+
+  <main>
+    <div class="top"><h1 id="page-title">Overview</h1><span class="demo">Demo data · saved in this browser</span></div>
+
+    <section data-page="overview">
+      <div class="kpis" id="kpis"></div>
+      <div class="grid2">
+        <div class="card"><h2>Needs a driver <span id="attn-count"></span></h2><div id="attn"></div></div>
+        <div class="card"><h2>Driver availability</h2><div id="avail"></div></div>
+      </div>
+    </section>
+
+    <section data-page="bookings" hidden>
+      <div class="toolbar">
+        <div class="tabs" id="filters" role="tablist"></div>
+        <label class="search"><span class="subtle">⌕</span><input id="q" placeholder="Search ID, client, city" aria-label="Search bookings"></label>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Booking</th><th>Client</th><th>Route</th><th>Vehicle</th><th>Pickup</th><th>Driver</th><th>Status</th></tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+        <p class="empty" id="rows-empty" hidden>No bookings match.</p>
+      </div>
+    </section>
+
+    <section data-page="drivers" hidden>
+      <div class="drivers" id="drivers"></div>
+    </section>
+  </main>
+</div>
+
+<div id="drawer-root"></div>
+<div id="toast-root"></div>
+
+<script>
+/* =====================================================================
+   Data. There is no backend yet: everything lives in this browser's
+   localStorage, shared with the client site (dashboard.html):
+     tac_bookings      bookings clients made on this browser (shared)
+     tac_admin_sample  sample bookings from other clients (admin only)
+   ===================================================================== */
+const VEHICLES = {
+  mini: { name: 'Mini truck', base: 350, perKm: 18 },
+  pickup: { name: 'Pickup', base: 500, perKm: 24 },
+  truck14: { name: '14 ft truck', base: 1200, perKm: 38 },
+  truck19: { name: '19 ft truck', base: 2000, perKm: 52 },
+  container32: { name: '32 ft container', base: 3500, perKm: 75 },
+};
+const vehicleIdByName = Object.fromEntries(Object.entries(VEHICLES).map(([id, v]) => [v.name, id]));
+
+// Sample drivers (fictional).
+const DRIVERS = [
+  { id: 'd1', name: 'Ramesh Patel', vehicle: 'mini', plate: 'GJ 05 AB 1234', phone: '+91 90000 00001', trips: 412 },
+  { id: 'd2', name: 'Vijay Rathod', vehicle: 'mini', plate: 'GJ 05 LM 4321', phone: '+91 90000 00002', trips: 268 },
+  { id: 'd3', name: 'Suresh Yadav', vehicle: 'pickup', plate: 'GJ 05 CD 5678', phone: '+91 90000 00003', trips: 331 },
+  { id: 'd4', name: 'Imran Shaikh', vehicle: 'truck14', plate: 'GJ 05 EF 2468', phone: '+91 90000 00004', trips: 190 },
+  { id: 'd5', name: 'Harpreet Singh', vehicle: 'truck19', plate: 'GJ 16 GH 1357', phone: '+91 90000 00005', trips: 145 },
+  { id: 'd6', name: 'Manoj Kumar', vehicle: 'container32', plate: 'GJ 06 JK 9090', phone: '+91 90000 00006', trips: 98 },
+];
+const driverById = id => DRIVERS.find(d => d.id === id);
+
+const now = Date.now(), H = 3600e3;
+const SAMPLE_BOOKINGS = [
+  { id: 'TAC-B30211', client: 'Sharma Traders', from: 'Udhna, Surat', to: 'Vapi', vehicleId: 'truck19', goods: 'Textiles', weightKg: 6000,
+    eta: 'Today, 11 AM – 2 PM', payment: 'UPI', helper: true, status: 'booked', step: -1, createdAt: now - 0.6 * H },
+  { id: 'TAC-B30198', client: 'Anita Desai', from: 'Adajan, Surat', to: 'Navsari', vehicleId: 'mini', goods: 'Furniture', weightKg: 400,
+    eta: 'Today, 2 – 5 PM', payment: 'Cash', helper: true, status: 'booked', step: -1, driverId: 'd2', createdAt: now - 2 * H },
+  { id: 'TAC-B30175', client: 'Gupta Electronics', from: 'Varachha, Surat', to: 'Bharuch', vehicleId: 'pickup', goods: 'Electronics', weightKg: 900,
+    eta: 'Today, 8 – 11 AM', payment: 'Card', helper: false, status: 'transit', step: 1, driverId: 'd3', createdAt: now - 5 * H },
+  { id: 'TAC-B30142', client: 'Om Foods', from: 'Sachin GIDC, Surat', to: 'Ahmedabad', vehicleId: 'truck14', goods: 'Food items', weightKg: 3000,
+    eta: 'Today, 8 – 11 AM', payment: 'UPI', helper: false, status: 'out', step: 2, driverId: 'd4', createdAt: now - 9 * H },
+  { id: 'TAC-B30120', client: 'Kapadia Machinery', from: 'Hazira, Surat', to: 'Mumbai', vehicleId: 'container32', goods: 'Machinery', weightKg: 12000,
+    eta: 'Delivered yesterday', payment: 'UPI', helper: false, status: 'delivered', step: 3, driverId: 'd6', createdAt: now - 30 * H },
+];
+
+const read = (k, fallback) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? fallback; } catch { return fallback; } };
+const write = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+
+// Admin's view of a booking. Client bookings are stored in the client's
+// shipment shape, so normalise a few fields here.
+function normalise(b, mine) {
+  const vehicleId = b.vehicleId || vehicleIdByName[(b.sender || '').replace(/ booking$/, '')] || 'mini';
+  return {
+    ...b,
+    mine,
+    vehicleId,
+    client: b.client || 'Client (this browser)',
+    goods: b.goods || (b.contents || '').split(' · ')[0],
+    weightLabel: b.weightKg ? fmtKg(b.weightKg) : (b.contents || '').split(' · ')[1] || '',
+    history: b.history || [{ at: b.createdAt || now, text: 'Booked by client' }],
+  };
+}
+function loadAll() {
+  if (!localStorage.getItem('tac_admin_sample')) write('tac_admin_sample', SAMPLE_BOOKINGS);
+  const mine = read('tac_bookings', []).map(b => normalise(b, true));
+  const sample = read('tac_admin_sample', []).map(b => normalise(b, false));
+  return [...mine, ...sample].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+}
+let BOOKINGS = loadAll();
+
+// Save one booking back to whichever store it came from.
+function save(b) {
+  const key = b.mine ? 'tac_bookings' : 'tac_admin_sample';
+  const list = read(key, []);
+  const i = list.findIndex(x => x.id === b.id);
+  const { mine, weightLabel, ...stored } = b;
+  // Keep the client's display fields in sync so their Track screen updates.
+  const d = driverById(b.driverId);
+  stored.driver = d ? { name: d.name, plate: d.plate, phone: d.phone } : undefined;
+  stored.progress = { '-1': 0, 0: 0.1, 1: 0.5, 2: 0.85, 3: 1 }[b.step] ?? 0;
+  if (i >= 0) list[i] = stored; else list.unshift(stored);
+  write(key, list);
+  BOOKINGS = loadAll();
+}
+
+/* ---------------- status model ---------------- */
+const STAGES = [
+  { key: 'new', label: 'New', color: '--orange' },
+  { key: 'assigned', label: 'Driver assigned', color: '--violet' },
+  { key: 'picked', label: 'Picked up', color: '--blue' },
+  { key: 'transit', label: 'In transit', color: '--blue' },
+  { key: 'out', label: 'Out for delivery', color: '--amber' },
+  { key: 'delivered', label: 'Delivered', color: '--success' },
+  { key: 'cancelled', label: 'Cancelled', color: '--grey' },
+];
+function stage(b) {
+  if (b.status === 'cancelled') return 'cancelled';
+  if (b.status === 'delivered') return 'delivered';
+  if (b.status === 'out') return 'out';
+  if (b.status === 'transit') return b.step === 0 ? 'picked' : 'transit';
+  return b.driverId ? 'assigned' : 'new';
+}
+const stageInfo = k => STAGES.find(s => s.key === k);
+const isActive = b => !['delivered', 'cancelled'].includes(b.status);
+const pill = b => { const s = stageInfo(stage(b)); return `<span class="pill" style="color:var(${s.color});border-color:color-mix(in srgb, var(${s.color}) 40%, transparent)">${s.label}</span>`; };
+
+// The next status step an admin can apply.
+const NEXT = {
+  assigned: { label: 'Mark picked up', apply: b => ({ status: 'transit', step: 0 }), text: 'Picked up' },
+  picked: { label: 'Mark in transit', apply: b => ({ status: 'transit', step: 1 }), text: 'In transit' },
+  transit: { label: 'Mark out for delivery', apply: b => ({ status: 'out', step: 2 }), text: 'Out for delivery' },
+  out: { label: 'Mark delivered', apply: b => ({ status: 'delivered', step: 3, eta: 'Delivered ' + new Date().toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' }) }), text: 'Delivered' },
+};
+
+/* ---------------- helpers ---------------- */
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const rs = n => '₹' + Math.round(n).toLocaleString('en-IN');
+function fmtKg(kg) { return kg >= 1000 ? kg / 1000 + ' t' : kg + ' kg'; }
+const timeAgo = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
+const clock = t => new Date(t).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+const estimate = b => (VEHICLES[b.vehicleId]?.base || 0) + (b.helper ? 300 : 0);
+function toast(msg) {
+  const el = document.createElement('div');
+  el.className = 'toast'; el.setAttribute('role', 'status'); el.textContent = msg;
+  $('toast-root').replaceChildren(el);
+  setTimeout(() => el.remove(), 3200);
+}
+
+/* ---------------- login ---------------- */
+function showApp() {
+  const email = sessionStorage.getItem('tac_admin');
+  $('login').hidden = !!email;
+  $('app').hidden = !email;
+  if (!email) return;
+  const name = email.split('@')[0].split(/[._-]+/).filter(Boolean).map(w => w[0].toUpperCase() + w.slice(1)).join(' ') || 'Admin';
+  $('me-name').textContent = name;
+  $('me-avatar').textContent = name[0].toUpperCase();
+  renderAll();
+}
+$('login-form').addEventListener('submit', e => {
+  e.preventDefault();
+  const email = $('a-email').value.trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return ($('login-err').textContent = 'Enter a valid work email');
+  if (!$('a-pass').value) return ($('login-err').textContent = 'Enter your password');
+  sessionStorage.setItem('tac_admin', email);
+  showApp();
+});
+$('logout').addEventListener('click', () => { sessionStorage.removeItem('tac_admin'); location.hash = ''; showApp(); });
+
+/* ---------------- navigation ---------------- */
+const PAGES = { overview: 'Overview', bookings: 'Bookings', drivers: 'Drivers' };
+function go(page) {
+  if (!PAGES[page]) page = 'overview';
+  document.querySelectorAll('main > section').forEach(s => (s.hidden = s.dataset.page !== page));
+  document.querySelectorAll('.nav-btn').forEach(b => b.dataset.page === page ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
+  $('page-title').textContent = PAGES[page];
+  if (location.hash.slice(1) !== page) history.replaceState(null, '', '#' + page);
+}
+document.querySelectorAll('.nav-btn').forEach(b => b.addEventListener('click', () => go(b.dataset.page)));
+window.addEventListener('hashchange', () => go(location.hash.slice(1)));
+
+/* ---------------- overview ---------------- */
+function renderOverview() {
+  const newOnes = BOOKINGS.filter(b => stage(b) === 'new');
+  const active = BOOKINGS.filter(b => isActive(b) && stage(b) !== 'new');
+  const delivered = BOOKINGS.filter(b => b.status === 'delivered');
+  const revenue = BOOKINGS.filter(b => b.status !== 'cancelled').reduce((s, b) => s + estimate(b), 0);
+  $('kpis').innerHTML = [
+    ['New bookings', newOnes.length, 'waiting for a driver', 'var(--orange)'],
+    ['Active trips', active.length, 'assigned or on the road', '#fff'],
+    ['Delivered', delivered.length, 'completed', 'var(--success)'],
+    ['Booked value', rs(revenue), 'base fares, before distance', '#fff'],
+  ].map(([l, v, s, c]) => `<div class="kpi"><span>${l}</span><strong style="color:${c}">${v}</strong><small>${s}</small></div>`).join('');
+
+  $('attn-count').innerHTML = newOnes.length ? `<span class="pill" style="color:var(--orange);border-color:rgba(255,122,47,.4)">${newOnes.length}</span>` : '';
+  $('attn').innerHTML = newOnes.length ? newOnes.map(b => `
+    <div class="attn">
+      <div class="info"><strong>${esc(b.id)} · ${esc(b.client)}${b.mine ? '<span class="you">this browser</span>' : ''}</strong>
+        <span>${esc(b.from)} → ${esc(b.to)} · ${esc(VEHICLES[b.vehicleId]?.name)} · ${esc(b.eta)}</span></div>
+      <button class="btn primary" data-open="${esc(b.id)}">Assign</button>
+    </div>`).join('') : '<p class="empty">All bookings have a driver. 🎉</p>';
+
+  $('avail').innerHTML = DRIVERS.map(d => {
+    const trip = BOOKINGS.find(b => b.driverId === d.id && isActive(b));
+    return `<div class="avail"><span class="dot" style="background:${trip ? 'var(--amber)' : 'var(--success)'}"></span>
+      <div><strong>${esc(d.name)}</strong><br><span>${esc(VEHICLES[d.vehicle].name)} · ${trip ? 'On trip ' + esc(trip.id) : 'Available'}</span></div></div>`;
+  }).join('');
+
+  const n = newOnes.length;
+  $('new-count').hidden = !n;
+  $('new-count').textContent = n;
+}
+
+/* ---------------- bookings ---------------- */
+const FILTERS = [
+  ['all', 'All', () => true], ['new', 'New', b => stage(b) === 'new'], ['assigned', 'Assigned', b => stage(b) === 'assigned'],
+  ['road', 'On the road', b => ['picked', 'transit', 'out'].includes(stage(b))], ['delivered', 'Delivered', b => stage(b) === 'delivered'],
+  ['cancelled', 'Cancelled', b => stage(b) === 'cancelled'],
+];
+let filter = 'all';
+function renderBookings(flashId) {
+  $('filters').innerHTML = FILTERS.map(([k, l, f]) =>
+    `<button role="tab" data-f="${k}" aria-selected="${k === filter}">${l} · ${BOOKINGS.filter(f).length}</button>`).join('');
+  const q = $('q').value.trim().toLowerCase();
+  const list = BOOKINGS.filter(FILTERS.find(f => f[0] === filter)[2])
+    .filter(b => !q || [b.id, b.client, b.from, b.to].some(v => String(v).toLowerCase().includes(q)));
+  $('rows').innerHTML = list.map(b => {
+    const d = driverById(b.driverId);
+    return `<tr data-open="${esc(b.id)}" class="${b.id === flashId ? 'flash' : ''}">
+      <td class="col-id"><strong>${esc(b.id)}</strong><span class="sm">${timeAgo(b.createdAt || now)}</span></td>
+      <td><strong>${esc(b.client)}${b.mine ? '<span class="you">this browser</span>' : ''}</strong><span class="sm">${esc(b.goods)} · ${esc(b.weightLabel)}</span></td>
+      <td class="route"><span>${esc(b.from)}</span><span class="sm">→ ${esc(b.to)}</span></td>
+      <td class="col-vehicle">${esc(VEHICLES[b.vehicleId]?.name)}</td>
+      <td>${esc(b.eta)}</td>
+      <td class="col-driver">${d ? esc(d.name) : '<span class="subtle">Not assigned</span>'}</td>
+      <td>${pill(b)}</td>
+    </tr>`;
+  }).join('');
+  $('rows-empty').hidden = list.length > 0;
+}
+$('filters').addEventListener('click', e => { const b = e.target.closest('[data-f]'); if (b) { filter = b.dataset.f; renderBookings(); } });
+$('q').addEventListener('input', () => renderBookings());
+
+/* ---------------- drivers ---------------- */
+function renderDrivers() {
+  $('drivers').innerHTML = DRIVERS.map(d => {
+    const trip = BOOKINGS.find(b => b.driverId === d.id && isActive(b));
+    const done = BOOKINGS.filter(b => b.driverId === d.id && b.status === 'delivered').length;
+    return `<div class="drv">
+      <header><span class="avatar">${esc(d.name.split(' ').map(w => w[0]).join(''))}</span>
+        <div><strong>${esc(d.name)}</strong><br><span>${esc(VEHICLES[d.vehicle].name)}</span></div>
+        <span class="pill" style="color:${trip ? 'var(--amber)' : 'var(--success)'};border-color:currentColor">${trip ? 'On trip' : 'Available'}</span></header>
+      <dl><dt>Vehicle no.</dt><dd>${esc(d.plate)}</dd><dt>Phone</dt><dd>${esc(d.phone)}</dd>
+        <dt>Current trip</dt><dd>${trip ? `<a href="#bookings" data-open="${esc(trip.id)}" style="color:var(--orange)">${esc(trip.id)}</a>` : '—'}</dd>
+        <dt>Trips</dt><dd>${d.trips + done}</dd></dl>
+    </div>`;
+  }).join('');
+}
+
+/* ---------------- booking drawer ---------------- */
+let openId = null;
+function openDrawer(id) {
+  const b = BOOKINGS.find(x => x.id === id);
+  if (!b) return closeDrawer();
+  openId = id;
+  const st = stage(b);
+  const v = VEHICLES[b.vehicleId];
+  const d = driverById(b.driverId);
+  const busy = dr => BOOKINGS.some(x => x.driverId === dr.id && isActive(x) && x.id !== b.id);
+  const matching = DRIVERS.filter(dr => dr.vehicle === b.vehicleId);
+  const next = NEXT[st];
+
+  $('drawer-root').innerHTML = `
+    <div class="scrim" data-close></div>
+    <aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="dr-title">
+      <header><h2 id="dr-title">${esc(b.id)}</h2>${pill(b)}<button class="x" data-close aria-label="Close">✕</button></header>
+      <p class="muted">${esc(b.client)} · booked ${timeAgo(b.createdAt || now)}</p>
+
+      <h3>Trip</h3>
+      <dl class="details">
+        <dt>Pickup</dt><dd>${esc(b.from)}</dd>
+        <dt>Drop</dt><dd>${esc(b.to)}</dd>
+        <dt>When</dt><dd>${esc(b.eta)}</dd>
+        <dt>Goods</dt><dd>${esc(b.goods)} · ${esc(b.weightLabel)}</dd>
+        <dt>Vehicle</dt><dd>${esc(v?.name)}</dd>
+        <dt>Loading help</dt><dd>${b.helper ? 'Yes (+₹300)' : 'No'}</dd>
+        <dt>Payment</dt><dd>${esc(b.payment || 'Cash')} · after the trip</dd>
+        <dt>Estimate</dt><dd>${rs(estimate(b))} + ${rs(v?.perKm || 0)}/km</dd>
+      </dl>
+
+      <h3>Driver</h3>
+      ${d ? `<div class="driver-card"><span class="avatar">${esc(d.name.split(' ').map(w => w[0]).join(''))}</span>
+              <div><strong>${esc(d.name)}</strong><span>${esc(d.plate)} · ${esc(d.phone)}</span></div></div>` : ''}
+      ${st === 'new' || st === 'assigned' ? `
+        <div class="assign" style="margin-top:${d ? 10 : 0}px">
+          <select id="dr-select" aria-label="Driver">
+            <option value="">${d ? 'Change driver…' : 'Choose a driver…'}</option>
+            ${matching.map(dr => `<option value="${dr.id}" ${busy(dr) ? 'disabled' : ''} ${dr.id === b.driverId ? 'selected' : ''}>
+              ${esc(dr.name)} · ${esc(dr.plate)}${busy(dr) ? ' (on a trip)' : ''}</option>`).join('')}
+          </select>
+          <button class="btn primary" id="dr-assign">${d ? 'Update' : 'Assign'}</button>
+        </div>
+        <p class="hint">Only drivers with a ${esc(v?.name)} are listed.</p>` : (d ? '' : '<p class="muted">No driver.</p>')}
+
+      <h3>Status</h3>
+      <div class="actions">
+        ${next ? `<button class="btn primary" id="dr-next">${next.label}</button>` : ''}
+        ${st === 'new' ? '<p class="muted">Assign a driver to start the trip.</p>' : ''}
+        ${st === 'new' || st === 'assigned' ? '<button class="btn danger" id="dr-cancel">Cancel booking</button>' : ''}
+        ${st === 'delivered' ? '<p class="muted">Trip complete.</p>' : ''}
+        ${st === 'cancelled' ? '<p class="muted">This booking was cancelled.</p>' : ''}
+      </div>
+
+      <h3>History</h3>
+      <ul class="history">${[...b.history].reverse().map(h => `<li><div>${esc(h.text)}<time>${clock(h.at)}</time></div></li>`).join('')}</ul>
+    </aside>`;
+
+  const update = (changes, text) => {
+    const cur = BOOKINGS.find(x => x.id === id);
+    save({ ...cur, ...changes, history: [...cur.history, { at: Date.now(), text }] });
+    renderAll(id);
+    openDrawer(id);
+    toast(`${id}: ${text}`);
+  };
+  $('dr-assign')?.addEventListener('click', () => {
+    const dr = driverById($('dr-select').value);
+    if (!dr) return toast('Choose a driver first');
+    if (dr.id === b.driverId) return;
+    update({ driverId: dr.id }, `Driver assigned: ${dr.name} (${dr.plate})`);
+  });
+  $('dr-next')?.addEventListener('click', () => update(next.apply(b), next.text));
+  $('dr-cancel')?.addEventListener('click', () => {
+    if (confirm(`Cancel ${id}? The client will see it as cancelled.`)) update({ status: 'cancelled', driverId: undefined }, 'Cancelled by admin');
+  });
+  document.querySelector('.drawer .x').focus();
+}
+function closeDrawer() { openId = null; $('drawer-root').innerHTML = ''; }
+document.addEventListener('click', e => {
+  if (e.target.closest('[data-close]')) return closeDrawer();
+  const o = e.target.closest('[data-open]');
+  if (o && !o.closest('.drawer')) { e.preventDefault(); openDrawer(o.dataset.open); }
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && openId) closeDrawer(); });
+
+/* ---------------- render + live sync ---------------- */
+function renderAll(flashId) { renderOverview(); renderBookings(flashId); renderDrivers(); }
+
+// A client booking made in another tab of this browser shows up here live.
+window.addEventListener('storage', e => {
+  if (e.key !== 'tac_bookings' && e.key !== 'tac_admin_sample') return;
+  const before = new Set(BOOKINGS.map(b => b.id));
+  BOOKINGS = loadAll();
+  const added = BOOKINGS.find(b => !before.has(b.id));
+  if ($('app').hidden) return;
+  renderAll(added?.id);
+  if (added) toast(`New booking ${added.id} from ${added.client}`);
+  if (openId) openDrawer(openId);
+});
+
+go(location.hash.slice(1));
+showApp();
+</script>
+</body>
+</html>
