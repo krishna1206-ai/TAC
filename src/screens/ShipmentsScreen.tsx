@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Rise } from '../components/Form';
-import { SHIPMENTS } from '../data/shipments';
+import { useShipments } from '../data/store';
 import { COLORS } from '../theme';
 import { ShipmentRow } from './DashboardScreen';
 
@@ -17,9 +17,10 @@ const FILTERS: { key: Filter; label: string }[] = [
 export default function ShipmentsScreen({ onOpen }: { onOpen: (id: string) => void }) {
   const insets = useSafeAreaInsets();
   const [filter, setFilter] = useState<Filter>('all');
+  const { shipments } = useShipments();
 
   const match = (f: Filter) =>
-    SHIPMENTS.filter(s =>
+    shipments.filter(s =>
       f === 'all' ? true : f === 'delivered' ? s.status === 'delivered' : s.status !== 'delivered',
     );
   const list = match(filter);

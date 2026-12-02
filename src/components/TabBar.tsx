@@ -3,11 +3,12 @@ import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COLORS } from '../theme';
 
-export type Tab = 'home' | 'shipments' | 'track' | 'profile';
+export type Tab = 'home' | 'shipments' | 'book' | 'track' | 'profile';
 
 export const TABS: { key: Tab; label: string }[] = [
   { key: 'home', label: 'Home' },
   { key: 'shipments', label: 'Shipments' },
+  { key: 'book', label: 'Book' },
   { key: 'track', label: 'Track' },
   { key: 'profile', label: 'Profile' },
 ];
@@ -103,6 +104,27 @@ export default function TabBar({ active, onChange }: { active: Tab; onChange: (t
       {TABS.map(t => {
         const on = t.key === active;
         const color = on ? COLORS.orange : COLORS.subtle;
+        if (t.key === 'book') {
+          // Centre action: always-orange round button with a plus.
+          return (
+            <Pressable
+              key={t.key}
+              onPress={() => onChange(t.key)}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: on }}
+              accessibilityLabel="Book a vehicle"
+              style={styles.item}
+            >
+              <View style={[styles.bookBtn, on && styles.bookBtnOn]}>
+                <View style={styles.plusH} />
+                <View style={styles.plusV} />
+              </View>
+              <Text style={[styles.label, { color: COLORS.orange }, on && styles.labelOn]}>
+                {t.label}
+              </Text>
+            </Pressable>
+          );
+        }
         return (
           <Pressable
             key={t.key}
@@ -157,4 +179,25 @@ const styles = StyleSheet.create({
   labelOn: {
     fontWeight: '800',
   },
+  bookBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: COLORS.orange,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: -22,
+    borderWidth: 4,
+    borderColor: '#0A0E19',
+    shadowColor: COLORS.orange,
+    shadowOpacity: 0.5,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 6,
+  },
+  bookBtnOn: {
+    transform: [{ scale: 1.06 }],
+  },
+  plusH: { position: 'absolute', width: 16, height: 3, borderRadius: 2, backgroundColor: COLORS.bg },
+  plusV: { position: 'absolute', width: 3, height: 16, borderRadius: 2, backgroundColor: COLORS.bg },
 });

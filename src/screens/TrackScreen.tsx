@@ -2,18 +2,26 @@ import React, { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Rise } from '../components/Form';
-import { Shipment, SHIPMENTS } from '../data/shipments';
+import { Shipment } from '../data/shipments';
+import { useShipments } from '../data/store';
 import { COLORS } from '../theme';
 import { NextDelivery } from './DashboardScreen';
 
 /** Timeline entries for a shipment, built from its current step. */
 function timeline(s: Shipment) {
+  const booked = s.status === 'booked';
   return [
-    { title: 'Picked up', place: `${s.sender}, ${s.from}` },
+    { title: 'Booked', place: booked ? `${s.sender} · pickup ${s.eta}` : 'Vehicle booked by sender' },
+    { title: 'Picked up', place: booked ? s.from : `${s.sender}, ${s.from}` },
     { title: 'In transit', place: `On the way by ${s.mode.toLowerCase()}` },
     { title: 'Out for delivery', place: `Local hub, ${s.to}` },
-    { title: 'Delivered', place: `Your address, ${s.to}` },
-  ].map((e, i) => ({ ...e, done: i <= s.step, current: i === s.step && s.status !== 'delivered' }));
+    { title: 'Delivered', place: booked ? s.to : `Your address, ${s.to}` },
+  ].map((e, i) => ({
+    ...e,
+    // index 0 is "Booked", so timeline index i matches shipment step i - 1
+    done: i - 1 <= s.step,
+    current: i - 1 === s.step && s.status !== 'delivered',
+  }));
 }
 
 export default function TrackScreen({ initialId }: { initialId?: string }) {
@@ -29,8 +37,9 @@ export default function TrackScreen({ initialId }: { initialId?: string }) {
     }
   }, [initialId]);
 
+  const { shipments } = useShipments();
   const found = searched
-    ? SHIPMENTS.find(s => s.id.toLowerCase() === searched.trim().toLowerCase())
+    ? shipments.find(s => s.id.toLowerCase() === searched.trim().toLowerCase())
     : undefined;
 
   return (
@@ -72,7 +81,7 @@ export default function TrackScreen({ initialId }: { initialId?: string }) {
         <Rise index={2}>
           <Text style={styles.hint}>Try one of yours:</Text>
           <View style={styles.suggestions}>
-            {SHIPMENTS.filter(s => s.status !== 'delivered').map(s => (
+            {shipments.filter(s => s.status !== 'delivered').slice(0, 4).map(s => (
               <Pressable
                 key={s.id}
                 onPress={() => {

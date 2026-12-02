@@ -12,11 +12,13 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Rise } from '../components/Form';
-import { Shipment, SHIPMENTS, Status, STATUS_LABEL, STEPS } from '../data/shipments';
+import { Shipment, Status, STATUS_LABEL, STEPS } from '../data/shipments';
+import { featured, useShipments } from '../data/store';
 import { COLORS } from '../theme';
 
 const BLUE = '#5B8CFF';
 export const STATUS_COLOR: Record<Status, string> = {
+  booked: '#B98CFF',
   out: COLORS.orange,
   transit: BLUE,
   delivered: COLORS.success,
@@ -26,6 +28,7 @@ type Props = {
   name: string;
   onOpenProfile: () => void;
   onOpenShipment: (id: string) => void;
+  onBook: () => void;
 };
 
 function greeting() {
@@ -98,7 +101,7 @@ export function NextDelivery({ s, label = 'Arriving' }: { s: Shipment; label?: s
   return (
     <View style={styles.hero}>
       <View style={styles.heroTop}>
-        {s.status === 'delivered' ? (
+        {s.status === 'delivered' || s.status === 'booked' ? (
           <Chip status={s.status} />
         ) : (
           <View style={styles.liveRow}>
@@ -109,10 +112,12 @@ export function NextDelivery({ s, label = 'Arriving' }: { s: Shipment; label?: s
         <Text style={styles.heroId}>{s.id}</Text>
       </View>
 
-      <Text style={styles.heroLabel}>{s.status === 'delivered' ? 'Status' : label}</Text>
+      <Text style={styles.heroLabel}>
+        {s.status === 'delivered' ? 'Status' : s.status === 'booked' ? 'Pickup' : label}
+      </Text>
       <Text style={styles.heroEta}>{s.eta}</Text>
       <Text style={styles.heroSender}>
-        From {s.sender} · {s.mode}
+        {s.status === 'booked' ? `${s.sender} · ${s.contents}` : `From ${s.sender} · ${s.mode}`}
       </Text>
 
       {/* route bar */}
@@ -180,34 +185,40 @@ export function ShipmentRow({ s, onPress }: { s: Shipment; onPress?: () => void 
           {s.id} · {s.from} → {s.to}
         </Text>
         <Text style={styles.rowEta}>
-          {s.status === 'delivered' ? s.eta : `ETA ${s.eta}`} · {s.contents}
+          {s.status === 'delivered'
+            ? s.eta
+            : s.status === 'booked'
+            ? `Pickup ${s.eta}`
+            : `ETA ${s.eta}`}{' '}
+          · {s.contents}
         </Text>
       </View>
     </Pressable>
   );
 }
 
-export default function DashboardScreen({ name, onOpenProfile, onOpenShipment }: Props) {
+export default function DashboardScreen({ name, onOpenProfile, onOpenShipment, onBook }: Props) {
   const insets = useSafeAreaInsets();
   const [query, setQuery] = useState('');
 
-  const next = SHIPMENTS.find(s => s.status !== 'delivered') ?? SHIPMENTS[0];
+  const { shipments } = useShipments();
+  const next = featured(shipments);
   const counts = {
-    incoming: SHIPMENTS.filter(s => s.status !== 'delivered').length,
-    out: SHIPMENTS.filter(s => s.status === 'out').length,
-    delivered: SHIPMENTS.filter(s => s.status === 'delivered').length,
+    incoming: shipments.filter(s => s.status !== 'delivered').length,
+    out: shipments.filter(s => s.status === 'out').length,
+    delivered: shipments.filter(s => s.status === 'delivered').length,
   };
 
   const list = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return SHIPMENTS;
-    return SHIPMENTS.filter(
+    if (!q) return shipments;
+    return shipments.filter(
       s =>
         s.id.toLowerCase().includes(q) ||
         s.sender.toLowerCase().includes(q) ||
         s.from.toLowerCase().includes(q),
     );
-  }, [query]);
+  }, [query, shipments]);
 
   const firstName = name.trim().split(/\s+/)[0];
 
@@ -295,10 +306,27 @@ export default function DashboardScreen({ name, onOpenProfile, onOpenShipment }:
                 ))}
               </View>
             </Rise>
+
+            <Rise index={4}>
+              <Pressable
+                onPress={onBook}
+                accessibilityRole="button"
+                style={({ pressed }) => [styles.bookCard, pressed && styles.rowPressed]}
+              >
+                <View style={styles.bookPlus}>
+                  <Text style={styles.bookPlusText}>+</Text>
+                </View>
+                <View style={styles.rowBody}>
+                  <Text style={styles.bookTitle}>Book a vehicle</Text>
+                  <Text style={styles.bookSub}>Mini truck to 32 ft container</Text>
+                </View>
+                <Text style={styles.bookArrow}>→</Text>
+              </Pressable>
+            </Rise>
           </>
         )}
 
-        <Rise index={4}>
+        <Rise index={5}>
           <View style={styles.sectionHead}>
             <Text style={styles.sectionTitle}>
               {query ? `Results (${list.length})` : 'Your shipments'}
@@ -459,6 +487,29 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   rowPressed: { opacity: 0.8 },
+  bookCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(255,122,47,0.4)',
+    backgroundColor: 'rgba(255,122,47,0.08)',
+    padding: 14,
+    marginTop: 14,
+  },
+  bookPlus: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: COLORS.orange,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 12,
+  },
+  bookPlusText: { color: COLORS.bg, fontSize: 24, fontWeight: '800', marginTop: -2 },
+  bookTitle: { color: COLORS.white, fontSize: 15, fontWeight: '800' },
+  bookSub: { color: COLORS.muted, fontSize: 13, marginTop: 2 },
+  bookArrow: { color: COLORS.orange, fontSize: 20, fontWeight: '700' },
   rowIcon: {
     width: 46,
     height: 46,

@@ -1,6 +1,6 @@
 // Sample data until there is a backend. Replace with an API call later.
 
-export type Status = 'out' | 'transit' | 'delivered';
+export type Status = 'booked' | 'out' | 'transit' | 'delivered';
 export type Mode = 'Road' | 'Rail' | 'Air';
 
 export type Shipment = {
@@ -10,8 +10,8 @@ export type Shipment = {
   to: string;
   mode: Mode;
   status: Status;
-  /** 0 picked up, 1 in transit, 2 out for delivery, 3 delivered */
-  step: 0 | 1 | 2 | 3;
+  /** -1 booked (not picked up yet), 0 picked up, 1 in transit, 2 out for delivery, 3 delivered */
+  step: -1 | 0 | 1 | 2 | 3;
   /** how far along the route the parcel is, 0..1 */
   progress: number;
   eta: string;
@@ -21,6 +21,7 @@ export type Shipment = {
 export const STEPS = ['Picked up', 'In transit', 'Out for delivery', 'Delivered'];
 
 export const STATUS_LABEL: Record<Status, string> = {
+  booked: 'Booked',
   out: 'Out for delivery',
   transit: 'In transit',
   delivered: 'Delivered',

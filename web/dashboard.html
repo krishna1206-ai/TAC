@@ -146,6 +146,64 @@
   .logout { width:100%; height:52px; margin-top:24px; border-radius:16px; border:1px solid rgba(255,107,107,.4); background:none;
             color:var(--error); font-size:15px; font-weight:800; cursor:pointer; }
 
+  /* ---- book ---- */
+  .book-card { display:flex; align-items:center; gap:12px; width:100%; margin-top:14px; padding:14px; border-radius:16px; text-align:left;
+               border:1px solid rgba(255,122,47,.4); background:rgba(255,122,47,.08); color:#fff; cursor:pointer; }
+  .book-card .plus { width:40px; height:40px; border-radius:12px; background:var(--orange); color:var(--bg); display:grid; place-items:center; font-size:24px; font-weight:800; }
+  .book-card strong { display:block; font-size:15px; color:#fff; }
+  .book-card .bc-sub { color:var(--muted); font-size:13px; }
+  .book-card .arrow { margin-left:auto; color:var(--orange); font-size:20px; font-weight:700; }
+  h3.bsec { font-size:16px; font-weight:800; margin:20px 0 12px; }
+  .bfield { margin-bottom:14px; }
+  .bfield label { display:block; color:var(--muted); font-size:13px; font-weight:600; margin-bottom:8px; }
+  .bfield input { width:100%; height:52px; border-radius:14px; border:1px solid var(--ring); background:var(--field); color:#fff;
+                  font-size:16px; font-family:inherit; padding:0 16px; outline:0; }
+  .bfield input:focus { border-color:var(--orange); }
+  .bfield.invalid input { border-color:var(--error); }
+  .berr { color:var(--error); font-size:12px; margin-top:6px; }
+  .berr:empty { display:none; }
+  .pills { display:flex; flex-wrap:wrap; gap:8px; }
+  .pills + .pills { margin-top:10px; }
+  .pills button { height:38px; padding:0 14px; border-radius:19px; border:1px solid var(--ring); background:none; color:var(--muted);
+                  font-size:13px; font-weight:700; cursor:pointer; }
+  .pills button[aria-checked="true"] { background:var(--orange); border-color:var(--orange); color:var(--bg); }
+  .veh { display:flex; align-items:center; gap:12px; width:100%; text-align:left; color:#fff; padding:14px; margin-bottom:10px;
+         border-radius:16px; border:1px solid var(--ring); background:var(--field); cursor:pointer; }
+  .veh[aria-checked="true"] { border-color:var(--orange); background:rgba(255,122,47,.08); }
+  .veh.small { opacity:.55; }
+  .veh .radio { flex:none; width:20px; height:20px; border-radius:50%; border:2px solid var(--ring); display:grid; place-items:center; }
+  .veh[aria-checked="true"] .radio { border-color:var(--orange); }
+  .veh[aria-checked="true"] .radio::after { content:""; width:10px; height:10px; border-radius:50%; background:var(--orange); }
+  .veh .vb { flex:1; min-width:0; }
+  .veh strong { display:block; font-size:15px; }
+  .veh .vm { color:var(--muted); font-size:12px; }
+  .veh .vw { display:block; color:var(--error); font-size:12px; font-weight:600; }
+  .veh .vp { text-align:right; }
+  .veh .vp small { display:block; color:var(--subtle); font-size:11px; }
+  .veh .vp b { font-size:16px; }
+  .veh .vp em { display:block; font-style:normal; color:var(--muted); font-size:11px; }
+  .extra { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:14px; border-radius:16px;
+           border:1px solid var(--ring); background:var(--field); }
+  .extra strong { display:block; font-size:15px; }
+  .extra span { color:var(--muted); font-size:12px; }
+  .bnote { color:var(--subtle); font-size:12px; margin-top:8px; }
+  .total { display:flex; justify-content:space-between; align-items:flex-end; margin:24px 0 14px; }
+  .total small { display:block; color:var(--muted); font-size:13px; }
+  .total b { font-size:20px; }
+  .total span { color:var(--subtle); font-size:12px; }
+  .bbtn { display:flex; align-items:center; justify-content:center; width:100%; height:54px; border-radius:16px; border:0; background:var(--orange);
+          color:var(--bg); font-size:16px; font-weight:700; cursor:pointer; }
+  .bbtn.secondary { background:none; border:1px solid var(--ring); color:#fff; margin-top:12px; }
+  .spinner { width:20px; height:20px; border-radius:50%; border:2.5px solid rgba(13,18,32,.3); border-top-color:var(--bg); animation:spin .7s linear infinite; }
+  @keyframes spin { to { transform:rotate(360deg) } }
+  .done-icon { width:72px; height:72px; margin:24px auto 18px; border-radius:50%; background:var(--success); color:var(--bg);
+               display:grid; place-items:center; font-size:36px; font-weight:800; }
+  .center { text-align:center; }
+  .sum { border-radius:16px; border:1px solid var(--ring); background:var(--field); padding:6px 16px; margin-top:20px; }
+  .sum div { display:flex; justify-content:space-between; gap:16px; padding:9px 0; font-size:14px; }
+  .sum dt { color:var(--muted); }
+  .sum dd { font-weight:700; text-align:right; }
+
   /* ---- bottom navigation ---- */
   nav { flex:none; display:flex; position:relative; background:#0A0E19; border-top:1px solid var(--ring);
         padding:10px 0 max(10px, env(safe-area-inset-bottom)); }
@@ -155,6 +213,10 @@
                color:var(--subtle); font-size:11px; font-weight:600; cursor:pointer; }
   nav button svg { width:24px; height:24px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
   nav button[aria-selected="true"] { color:var(--orange); font-weight:800; }
+  nav button.book-tab { color:var(--orange); }
+  nav button.book-tab i { width:44px; height:44px; margin-top:-24px; border-radius:50%; background:var(--orange); border:4px solid #0A0E19;
+                          display:grid; place-items:center; box-shadow:0 2px 12px rgba(255,122,47,.5); }
+  nav button.book-tab i svg { stroke:var(--bg); stroke-width:3; width:18px; height:18px; }
 
   [hidden] { display:none !important; }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation:none !important; transition:none !important; } }
@@ -182,6 +244,11 @@
       <div id="overview">
         <section class="hero rise" style="--i:2" id="hero"></section>
         <div class="stats rise" style="--i:3" id="stats"></div>
+        <button class="book-card rise" style="--i:4" data-goto="book">
+          <span class="plus">+</span>
+          <span><strong>Book a vehicle</strong><span class="bc-sub">Mini truck to 32 ft container</span></span>
+          <span class="arrow">→</span>
+        </button>
       </div>
 
       <div class="rise" style="--i:4">
@@ -198,6 +265,46 @@
       <div class="filters" role="tablist" id="filters"></div>
       <div id="ship-list"></div>
       <p class="sample">Sample data</p>
+    </section>
+
+    <!-- BOOK -->
+    <section class="view" data-view="book" hidden>
+      <form id="book-form" novalidate>
+        <h1>Book a vehicle</h1>
+        <p class="sub">Tell us where, when and what. We'll handle the rest.</p>
+
+        <h3 class="bsec">Route</h3>
+        <div class="bfield" data-b="pickup"><label for="b-pickup">Pickup address</label>
+          <input id="b-pickup" placeholder="e.g. Ring Road, Surat" autocomplete="off"><p class="berr"></p></div>
+        <div class="bfield" data-b="drop"><label for="b-drop">Drop address</label>
+          <input id="b-drop" placeholder="e.g. GIDC, Ankleshwar" autocomplete="off"><p class="berr"></p></div>
+
+        <h3 class="bsec">Pickup time</h3>
+        <div class="pills" id="b-days" role="radiogroup" aria-label="Day"></div>
+        <div class="pills" id="b-slots" role="radiogroup" aria-label="Time slot"></div>
+
+        <h3 class="bsec">Goods</h3>
+        <div class="pills" id="b-goods" role="radiogroup" aria-label="Goods"></div>
+        <p class="berr" id="b-goods-err"></p>
+        <div class="bfield" data-b="weight" style="margin-top:12px"><label for="b-weight">Approximate weight (kg)</label>
+          <input id="b-weight" inputmode="numeric" placeholder="e.g. 500" autocomplete="off"><p class="berr"></p></div>
+
+        <h3 class="bsec">Vehicle</h3>
+        <div id="b-vehicles" role="radiogroup" aria-label="Vehicle"></div>
+        <p class="berr" id="b-vehicle-err"></p>
+
+        <h3 class="bsec">Extras</h3>
+        <label class="extra"><span><strong>Loading help</strong><span>A helper to load and unload · ₹300</span></span>
+          <input type="checkbox" class="switch" id="b-helper"></label>
+
+        <h3 class="bsec">Payment</h3>
+        <div class="pills" id="b-pay" role="radiogroup" aria-label="Payment"></div>
+        <p class="bnote">You pay after the trip.</p>
+
+        <div class="total"><div><small>Estimated fare</small><b id="b-total">Choose a vehicle</b></div><span>Sample rates</span></div>
+        <button class="bbtn" type="submit" id="b-submit">Book vehicle</button>
+      </form>
+      <div id="book-done" hidden></div>
     </section>
 
     <!-- TRACK -->
@@ -243,6 +350,8 @@
       <svg viewBox="0 0 24 24"><path d="M4 11 12 4l8 7v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path d="M10 21v-6h4v6"/></svg>Home</button>
     <button role="tab" data-tab="shipments" aria-selected="false">
       <svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="14" rx="2"/><path d="M3 7l2-4h14l2 4M10 12h4"/></svg>Shipments</button>
+    <button role="tab" data-tab="book" aria-selected="false" class="book-tab" aria-label="Book a vehicle">
+      <i><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></i>Book</button>
     <button role="tab" data-tab="track" aria-selected="false">
       <svg viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>Track</button>
     <button role="tab" data-tab="profile" aria-selected="false">
@@ -253,14 +362,19 @@
 <script>
   // Sample data until there is a backend.
   const STEPS = ['Picked up', 'In transit', 'Out for delivery', 'Delivered'];
-  const LABEL = { out: 'Out for delivery', transit: 'In transit', delivered: 'Delivered' };
-  const COLOR = { out: '#FF7A2F', transit: '#5B8CFF', delivered: '#3DD68C' };
-  const SHIPMENTS = [
+  const LABEL = { booked: 'Booked', out: 'Out for delivery', transit: 'In transit', delivered: 'Delivered' };
+  const COLOR = { booked: '#B98CFF', out: '#FF7A2F', transit: '#5B8CFF', delivered: '#3DD68C' };
+  const SAMPLE = [
     { id: 'TAC-48213', sender: 'Mehta Textiles', from: 'Ahmedabad', to: 'Surat', mode: 'Road', status: 'out', step: 2, progress: .82, eta: 'Today, 4:30 – 6:00 PM', contents: '2 cartons · 18 kg' },
     { id: 'TAC-47155', sender: 'Kerala Spices Co.', from: 'Kochi', to: 'Surat', mode: 'Air', status: 'transit', step: 1, progress: .55, eta: 'Thu, 3 Dec', contents: '1 box · 6 kg' },
     { id: 'TAC-47790', sender: 'Bharat Electronics', from: 'Delhi', to: 'Surat', mode: 'Rail', status: 'transit', step: 1, progress: .35, eta: 'Fri, 4 Dec', contents: '1 pallet · 120 kg' },
     { id: 'TAC-46022', sender: 'Patel Hardware', from: 'Rajkot', to: 'Surat', mode: 'Road', status: 'delivered', step: 3, progress: 1, eta: 'Delivered Mon, 30 Nov', contents: '3 cartons · 42 kg' },
   ];
+  // Vehicle bookings made on this device are kept in localStorage (no backend yet).
+  const loadBookings = () => { try { return JSON.parse(localStorage.getItem('tac_bookings') || '[]'); } catch { return []; } };
+  const SHIPMENTS = [...loadBookings(), ...SAMPLE];
+  const featured = () => SHIPMENTS.find(s => s.status === 'out') || SHIPMENTS.find(s => s.status === 'transit')
+    || SHIPMENTS.find(s => s.status === 'booked') || SHIPMENTS[0];
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -276,25 +390,28 @@
   $('p-name').textContent = name || 'TAC member';
 
   // ---------- shared pieces ----------
+  const chipHTML = st => `<span class="chip" style="color:${COLOR[st]};border-color:${COLOR[st]}55;background:${COLOR[st]}1A">${LABEL[st]}</span>`;
+  const etaText = s => s.status === 'delivered' ? s.eta : (s.status === 'booked' ? 'Pickup ' : 'ETA ') + s.eta;
+
+  // Booking addresses are user-typed, so everything shown from a shipment is escaped.
   const rowHTML = s => `
-    <button class="row" data-open="${s.id}">
-      <div class="mode" style="color:${COLOR[s.status]};border-color:${COLOR[s.status]}66">${s.mode.toUpperCase()}</div>
+    <button class="row" data-open="${esc(s.id)}">
+      <div class="mode" style="color:${COLOR[s.status]};border-color:${COLOR[s.status]}66">${esc(s.mode.toUpperCase())}</div>
       <div class="body">
-        <div class="top"><span class="sender">${s.sender}</span>
-          <span class="chip" style="color:${COLOR[s.status]};border-color:${COLOR[s.status]}55;background:${COLOR[s.status]}1A">${LABEL[s.status]}</span></div>
-        <p class="meta">${s.id} · ${s.from} → ${s.to}</p>
-        <p class="eta2">${s.status === 'delivered' ? s.eta : 'ETA ' + s.eta} · ${s.contents}</p>
+        <div class="top"><span class="sender">${esc(s.sender)}</span>${chipHTML(s.status)}</div>
+        <p class="meta">${esc(s.id)} · ${esc(s.from)} → ${esc(s.to)}</p>
+        <p class="eta2">${esc(etaText(s))} · ${esc(s.contents)}</p>
       </div>
     </button>`;
 
   const heroHTML = s => `
-    <div class="hero-top">${s.status === 'delivered'
-      ? `<span class="chip" style="color:${COLOR.delivered};border-color:${COLOR.delivered}55;background:${COLOR.delivered}1A">Delivered</span>`
-      : '<span class="live"><i></i>LIVE</span>'}<span class="hero-id">${s.id}</span></div>
-    <p class="label">${s.status === 'delivered' ? 'Status' : 'Arriving'}</p>
-    <p class="eta">${s.eta}</p>
-    <p class="from">From ${s.sender} · ${s.mode}</p>
-    <div class="cities"><span>${s.from}</span><span>${s.to}</span></div>
+    <div class="hero-top">${s.status === 'delivered' || s.status === 'booked'
+      ? chipHTML(s.status)
+      : '<span class="live"><i></i>LIVE</span>'}<span class="hero-id">${esc(s.id)}</span></div>
+    <p class="label">${s.status === 'delivered' ? 'Status' : s.status === 'booked' ? 'Pickup' : 'Arriving'}</p>
+    <p class="eta">${esc(s.eta)}</p>
+    <p class="from">${esc(s.status === 'booked' ? `${s.sender} · ${s.contents}` : `From ${s.sender} · ${s.mode}`)}</p>
+    <div class="cities"><span>${esc(s.from)}</span><span>${esc(s.to)}</span></div>
     <div class="track"><div class="fill"></div><div class="parcel"></div><div class="end"></div></div>
     <div class="steps">${STEPS.map((t, i) => `<div class="step ${i <= s.step ? 'done' : ''}"><b>${i <= s.step ? '✓' : ''}</b>${t}</div>`).join('')}</div>`;
 
@@ -306,7 +423,7 @@
   }
 
   // ---------- tabs ----------
-  const TABS = ['home', 'shipments', 'track', 'profile'];
+  const TABS = ['home', 'shipments', 'book', 'track', 'profile'];
   let current = 'home';
   function show(tab) {
     current = tab;
@@ -321,8 +438,10 @@
     if (b.dataset.tab === 'track') { $('track-id').value = ''; renderTrack(''); }
     show(b.dataset.tab);
   }));
-  // Any shipment row opens it on the Track tab.
+  // Any shipment row opens it on the Track tab; [data-goto] buttons switch tabs.
   document.addEventListener('click', e => {
+    const go = e.target.closest('[data-goto]');
+    if (go) return show(go.dataset.goto);
     const row = e.target.closest('[data-open]');
     if (!row) return;
     $('track-id').value = row.dataset.open;
@@ -332,15 +451,19 @@
   window.addEventListener('resize', () => show(current));
 
   // ---------- home ----------
-  const next = SHIPMENTS.find(s => s.status !== 'delivered');
-  $('hero').innerHTML = heroHTML(next);
-  animateTrack($('hero'), next);
-  const count = f => SHIPMENTS.filter(f).length;
-  $('stats').innerHTML = [
-    ['Incoming', count(s => s.status !== 'delivered'), '#fff'],
-    ['Out today', count(s => s.status === 'out'), '#FF7A2F'],
-    ['Delivered', count(s => s.status === 'delivered'), '#3DD68C'],
-  ].map(([l, n, c]) => `<div class="stat"><strong style="color:${c}">${n}</strong><span>${l}</span></div>`).join('');
+  let next;
+  function renderOverview() {
+    next = featured();
+    $('hero').innerHTML = heroHTML(next);
+    animateTrack($('hero'), next);
+    const count = f => SHIPMENTS.filter(f).length;
+    $('stats').innerHTML = [
+      ['Incoming', count(s => s.status !== 'delivered'), '#fff'],
+      ['Out today', count(s => s.status === 'out'), '#FF7A2F'],
+      ['Delivered', count(s => s.status === 'delivered'), '#3DD68C'],
+    ].map(([l, n, c]) => `<div class="stat"><strong style="color:${c}">${n}</strong><span>${l}</span></div>`).join('');
+  }
+  renderOverview();
 
   function renderHome(q = '') {
     q = q.trim().toLowerCase();
@@ -349,7 +472,7 @@
     $('list-title').textContent = q ? `Results (${list.length})` : 'Your shipments';
     $('list').innerHTML = list.map(rowHTML).join('');
     $('empty').hidden = list.length > 0;
-    $('empty').textContent = `No shipment matches “${q}”.`;
+    $('empty').textContent = `No shipment matches “${q}”.`; // textContent, so no escaping needed
     $('clear').hidden = !q;
   }
   renderHome();
@@ -384,7 +507,7 @@
     const out = $('track-out');
     if (!id) {
       out.innerHTML = `<p class="hint">Try one of yours:</p><div class="suggest">${
-        SHIPMENTS.filter(s => s.status !== 'delivered').map(s => `<button data-open="${s.id}">${s.id}</button>`).join('')}</div>`;
+        SHIPMENTS.filter(s => s.status !== 'delivered').slice(0, 4).map(s => `<button data-open="${esc(s.id)}">${esc(s.id)}</button>`).join('')}</div>`;
       return;
     }
     const s = SHIPMENTS.find(x => x.id.toLowerCase() === id.toLowerCase());
@@ -392,23 +515,135 @@
       out.innerHTML = `<p class="empty">No shipment found for “${esc(id)}”. Check the ID and try again.</p>`;
       return;
     }
+    const booked = s.status === 'booked';
+    // Index 0 is "Booked", so event i corresponds to shipment step i - 1.
     const events = [
-      ['Picked up', `${s.sender}, ${s.from}`],
+      ['Booked', booked ? `${s.sender} · pickup ${s.eta}` : 'Vehicle booked by sender'],
+      ['Picked up', booked ? s.from : `${s.sender}, ${s.from}`],
       ['In transit', `On the way by ${s.mode.toLowerCase()}`],
       ['Out for delivery', `Local hub, ${s.to}`],
-      ['Delivered', `Your address, ${s.to}`],
+      ['Delivered', booked ? s.to : `Your address, ${s.to}`],
     ];
     out.innerHTML = `<section class="hero rise" style="--i:0">${heroHTML(s)}</section>
       <h2 class="section">Journey</h2>
       ${events.map(([t, p], i) => `
-        <div class="event ${i <= s.step ? 'done' : ''} ${i === s.step && s.status !== 'delivered' ? 'current' : ''}">
-          <div class="rail"><span class="dot"></span>${i < events.length - 1 ? `<span class="line ${i + 1 <= s.step ? 'done' : ''}"></span>` : ''}</div>
-          <div class="ev"><strong>${t}</strong><span>${p}</span></div>
+        <div class="event ${i - 1 <= s.step ? 'done' : ''} ${i - 1 === s.step && s.status !== 'delivered' ? 'current' : ''}">
+          <div class="rail"><span class="dot"></span>${i < events.length - 1 ? `<span class="line ${i <= s.step ? 'done' : ''}"></span>` : ''}</div>
+          <div class="ev"><strong>${t}</strong><span>${esc(p)}</span></div>
         </div>`).join('')}`;
     animateTrack(out, s);
   }
   $('track-form').addEventListener('submit', e => { e.preventDefault(); renderTrack($('track-id').value); });
   renderTrack('');
+
+  // ---------- book ----------
+  // Sample rates until real pricing exists.
+  const VEHICLES = [
+    { id: 'mini', name: 'Mini truck', body: '7 ft · open', cap: 750, base: 350, perKm: 18 },
+    { id: 'pickup', name: 'Pickup', body: '8 ft · open', cap: 1500, base: 500, perKm: 24 },
+    { id: 'truck14', name: '14 ft truck', body: 'Closed body', cap: 4000, base: 1200, perKm: 38 },
+    { id: 'truck19', name: '19 ft truck', body: 'Closed body', cap: 9000, base: 2000, perKm: 52 },
+    { id: 'container32', name: '32 ft container', body: 'Closed container', cap: 15000, base: 3500, perKm: 75 },
+  ];
+  const GOODS = ['Textiles', 'Electronics', 'Furniture', 'Food items', 'Machinery', 'Other'];
+  const SLOTS = ['8 – 11 AM', '11 AM – 2 PM', '2 – 5 PM', '5 – 8 PM'];
+  const PAYS = ['Cash', 'UPI', 'Card'];
+  const HELP_FEE = 300;
+  const rs = n => '₹' + n.toLocaleString('en-IN');
+  const fmtKg = kg => kg >= 1000 ? (kg / 1000) + ' t' : kg + ' kg';
+  const DAYS = [0, 1, 2].map(o => {
+    const d = new Date(); d.setDate(d.getDate() + o);
+    const f = d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
+    return o === 0 ? 'Today' : o === 1 ? 'Tomorrow' : f;
+  });
+  const bk = { day: DAYS[0], slot: SLOTS[1], goods: '', vehicle: '', pay: PAYS[0] };
+
+  function pills(el, options, key) {
+    el.innerHTML = options.map(o => `<button type="button" role="radio" aria-checked="${bk[key] === o}" data-v="${esc(o)}">${esc(o)}</button>`).join('');
+    el.onclick = e => { const b = e.target.closest('[data-v]'); if (b) { bk[key] = b.dataset.v; pills(el, options, key); } };
+  }
+  const kg = () => Number($('b-weight').value.replace(/[^\d.]/g, '')) || 0;
+  function renderVehicles() {
+    $('b-vehicles').innerHTML = VEHICLES.map(v => `
+      <button type="button" class="veh ${kg() > v.cap ? 'small' : ''}" role="radio" aria-checked="${bk.vehicle === v.id}" data-veh="${v.id}">
+        <span class="radio"></span>
+        <span class="vb"><strong>${v.name}</strong><span class="vm">Up to ${fmtKg(v.cap)} · ${v.body}</span>
+          ${kg() > v.cap ? '<span class="vw">Too small for this load</span>' : ''}</span>
+        <span class="vp"><small>from</small><b>${rs(v.base)}</b><em>+ ${rs(v.perKm)}/km</em></span>
+      </button>`).join('');
+    const v = VEHICLES.find(x => x.id === bk.vehicle);
+    $('b-total').textContent = v ? `${rs(v.base + ($('b-helper').checked ? HELP_FEE : 0))} + ${rs(v.perKm)}/km` : 'Choose a vehicle';
+  }
+  $('b-vehicles').onclick = e => { const b = e.target.closest('[data-veh]'); if (b) { bk.vehicle = b.dataset.veh; renderVehicles(); } };
+  $('b-weight').addEventListener('input', renderVehicles);
+  $('b-helper').addEventListener('change', renderVehicles);
+
+  function resetBooking() {
+    $('book-form').reset();
+    Object.assign(bk, { day: DAYS[0], slot: SLOTS[1], goods: '', vehicle: '', pay: PAYS[0] });
+    pills($('b-days'), DAYS, 'day'); pills($('b-slots'), SLOTS, 'slot');
+    pills($('b-goods'), GOODS, 'goods'); pills($('b-pay'), PAYS, 'pay');
+    document.querySelectorAll('#book-form .invalid').forEach(f => f.classList.remove('invalid'));
+    document.querySelectorAll('#book-form .berr').forEach(e => (e.textContent = ''));
+    renderVehicles();
+    $('book-form').hidden = false;
+    $('book-done').hidden = true;
+  }
+  resetBooking();
+
+  const bErr = (key, msg) => {
+    const f = document.querySelector(`[data-b="${key}"]`);
+    f.classList.toggle('invalid', !!msg);
+    f.querySelector('.berr').textContent = msg;
+  };
+
+  $('book-form').addEventListener('submit', e => {
+    e.preventDefault();
+    const pickup = $('b-pickup').value.trim(), drop = $('b-drop').value.trim(), w = kg();
+    const v = VEHICLES.find(x => x.id === bk.vehicle);
+    bErr('pickup', pickup.length < 3 ? 'Enter the pickup address' : '');
+    bErr('drop', drop.length < 3 ? 'Enter the drop address' : '');
+    bErr('weight', !w ? 'Enter the approximate weight' : '');
+    $('b-goods-err').textContent = bk.goods ? '' : 'Choose what you are sending';
+    $('b-vehicle-err').textContent = !v ? 'Choose a vehicle'
+      : w > v.cap ? `${v.name} carries up to ${fmtKg(v.cap)}. Choose a bigger vehicle.` : '';
+    if (pickup.length < 3 || drop.length < 3 || !w || !bk.goods || !v || w > v.cap) return;
+
+    const btn = $('b-submit');
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner" aria-label="Booking"></span>';
+    setTimeout(() => {
+      btn.disabled = false;
+      btn.textContent = 'Book vehicle';
+      const helper = $('b-helper').checked;
+      const s = {
+        id: 'TAC-B' + Math.floor(10000 + Math.random() * 90000),
+        sender: `${v.name} booking`, from: pickup, to: drop, mode: 'Road', status: 'booked',
+        step: -1, progress: 0, eta: `${bk.day}, ${bk.slot}`, contents: `${bk.goods} · ${fmtKg(w)}`,
+      };
+      SHIPMENTS.unshift(s);
+      localStorage.setItem('tac_bookings', JSON.stringify([s, ...loadBookings()]));
+      renderOverview(); renderHome($('q').value); renderShipments();
+
+      const rows = [
+        ['Booking ID', s.id], ['Vehicle', v.name], ['Pickup', s.from], ['Drop', s.to], ['When', s.eta],
+        ['Goods', s.contents], ['Loading help', helper ? 'Yes' : 'No'], ['Payment', `${bk.pay} · after the trip`],
+        ['Estimate', `${rs(v.base + (helper ? HELP_FEE : 0))} + ${rs(v.perKm)}/km`],
+      ];
+      $('book-done').innerHTML = `
+        <div class="done-icon">✓</div>
+        <h1 class="center">Vehicle booked</h1>
+        <p class="sub center">We'll assign a driver and share their details before pickup.</p>
+        <dl class="sum">${rows.map(([k, val]) => `<div><dt>${k}</dt><dd>${esc(val)}</dd></div>`).join('')}</dl>
+        <p class="bnote">Final fare is based on the actual distance. Sample rates.</p>
+        <button class="bbtn" data-open="${esc(s.id)}" style="margin-top:14px">Track this booking</button>
+        <button class="bbtn secondary" id="book-again">Book another vehicle</button>`;
+      $('book-form').hidden = true;
+      $('book-done').hidden = false;
+      $('views').scrollTop = 0;
+      $('book-again').onclick = resetBooking;
+    }, 1000);
+  });
 
   // ---------- profile ----------
   document.querySelectorAll('.soon').forEach(b => b.addEventListener('click', () => {
