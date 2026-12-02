@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TAC Logistics – Home preview</title>
+<style>
+  :root { --bg:#0D1220; --orange:#FF7A2F; --muted:#A3ACC2; --ring:#262E45; --ease:cubic-bezier(.22,.61,.36,1); }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { background:#05070d; min-height:100vh; display:flex; justify-content:center; align-items:center;
+         font-family:Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .phone { width:390px; max-width:100vw; background:var(--bg); overflow:hidden; position:relative;
+           border-radius:28px; box-shadow:0 20px 60px rgba(0,0,0,.6); }
+  @media (max-width:430px){ body{align-items:stretch} .phone{border-radius:0; min-height:100vh} }
+  .hero { position:relative; width:100%; aspect-ratio:390/470; }
+  .hero svg { position:absolute; inset:0; width:100%; height:100%; overflow:visible; }
+  .brand { position:absolute; top:64px; left:28px; display:flex; align-items:center; gap:12px; }
+  .logo { border:2px solid var(--orange); border-radius:10px; padding:4px 10px; color:var(--orange);
+          font-weight:800; font-size:20px; letter-spacing:.5px; }
+  .brand span { color:var(--muted); font-weight:600; font-size:16px; }
+  .content { padding:36px 28px 32px; }
+  h1 { color:#fff; font-size:36px; line-height:42px; font-weight:800; letter-spacing:-1px; }
+  h1 span { display:block; }
+  h1 .accent { color:var(--orange); }
+  p { color:var(--muted); font-size:16px; line-height:22px; margin:18px 0 32px; }
+  button { display:block; width:100%; height:54px; border-radius:16px; font-weight:700; font-size:16px;
+           font-family:inherit; cursor:pointer; transition:transform .15s var(--ease), opacity .15s; }
+  button:active { transform:scale(.97); opacity:.9; }
+  .primary { background:var(--orange); color:var(--bg); border:0; }
+  .secondary { background:transparent; color:#fff; border:1px solid var(--ring); margin-top:12px; }
+
+  /* ---------- animation ---------- */
+  @keyframes fadeUp   { from { opacity:0; transform:translateY(24px) } to { opacity:1; transform:none } }
+  @keyframes fadeDown { from { opacity:0; transform:translateY(-12px) } to { opacity:1; transform:none } }
+  @keyframes ringIn   { from { opacity:0; transform:scale(.8) } to { opacity:1; transform:none } }
+  @keyframes pop      { 0% { opacity:0; transform:scale(0) } 60% { opacity:1; transform:scale(1.25) } 100% { opacity:1; transform:scale(1) } }
+  @keyframes draw     { to { stroke-dashoffset:0 } }
+  @keyframes ripple   { from { opacity:.6; transform:scale(1) } to { opacity:0; transform:scale(2.6) } }
+  @keyframes breathe  { 0%,100% { opacity:.75 } 50% { opacity:1 } }
+
+  .brand { animation:fadeDown .6s var(--ease) .15s both; }
+  .reveal { animation:fadeUp .6s var(--ease) both; animation-delay:calc(.5s + var(--i) * .11s); }
+
+  .glow  { animation:ringIn .7s var(--ease) both, breathe 5.2s ease-in-out 3.1s infinite; }
+  .rings circle { transform-box:fill-box; transform-origin:center; animation:ringIn .7s var(--ease) both; }
+  .rings circle:nth-child(2) { animation-delay:.08s } .rings circle:nth-child(3) { animation-delay:.16s }
+  .origin { transform-box:fill-box; transform-origin:center; animation:pop .5s var(--ease) .2s both; }
+  .mask-path { stroke-dasharray:var(--len); stroke-dashoffset:var(--len); animation:draw 1.4s cubic-bezier(.65,0,.35,1) .7s forwards; }
+  .hub  { transform-box:fill-box; transform-origin:center; animation:pop .5s var(--ease) 1.35s both; }
+  .dest { transform-box:fill-box; transform-origin:center; animation:pop .55s var(--ease) 2.1s both; }
+  .pulse { transform-box:fill-box; transform-origin:center; opacity:0; animation:ripple 1.8s var(--ease) 2.6s infinite; }
+  .hub-icon { transform-box:fill-box; transform-origin:center; }
+  .hub-icon.swap { animation:pop .5s var(--ease); }
+  @keyframes drop { 0% { opacity:0; transform:translateY(-16px) } 30% { opacity:1 } 70% { transform:translateY(2px) } 100% { opacity:1; transform:none } }
+  .pin.origin { animation:drop .6s var(--ease) .2s both; }
+  .pin.dest   { animation:drop .6s var(--ease) 2.1s both; }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation:none !important; }
+    .mask-path { stroke-dashoffset:0; } .pulse { display:none; }
+  }
+</style>
+</head>
+<body>
+<div class="phone">
+  <div class="hero">
+    <svg viewBox="0 0 390 470" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <defs>
+        <radialGradient id="glow" cx="50%" cy="85%" r="60%">
+          <stop offset="0" stop-color="#FF7A2F" stop-opacity=".45"/>
+          <stop offset=".45" stop-color="#78371E" stop-opacity=".3"/>
+          <stop offset="1" stop-color="#0D1220" stop-opacity="0"/>
+        </radialGradient>
+        <path id="route" d="M50 400 C65 350 100 330 130 318 C160 306 178 292 190 270 C240 215 295 165 340 120"/>
+        <mask id="reveal" maskUnits="userSpaceOnUse" x="0" y="0" width="390" height="470">
+          <use href="#route" class="mask-path" fill="none" stroke="#fff" stroke-width="12" stroke-linecap="round"/>
+        </mask>
+      </defs>
+
+      <rect class="glow" width="390" height="470" fill="url(#glow)"/>
+
+      <g class="rings" fill="none" stroke="#262E45" stroke-width="1">
+        <circle cx="195" cy="330" r="200"/>
+        <circle cx="195" cy="330" r="140"/>
+        <circle cx="195" cy="330" r="80"/>
+      </g>
+
+      <use href="#route" mask="url(#reveal)" fill="none" stroke="#FF7A2F" stroke-width="3"
+           stroke-linecap="round" stroke-dasharray="0.1 8"/>
+
+      <!-- pickup + destination pins (tip sits on the point) -->
+      <g transform="translate(50 400)"><g class="pin origin" style="--pc:#fff"><use href="#pin"/></g></g>
+      <g transform="translate(340 120)"><g class="pin dest" style="--pc:#FF7A2F"><use href="#pin"/></g></g>
+      <symbol id="pin" overflow="visible">
+        <ellipse cx="0" cy="0" rx="6" ry="2" fill="var(--pc)" opacity=".3"/>
+        <path d="M0 0 C-3 -5 -9 -8 -9 -13 A9 9 0 1 1 9 -13 C9 -8 3 -5 0 0Z" fill="var(--pc)"/>
+        <circle cx="0" cy="-13" r="3.5" fill="#0D1220"/>
+      </symbol>
+
+      <circle class="pulse" cx="190" cy="270" r="15" fill="none" stroke="#FF7A2F" stroke-width="2"/>
+      <circle class="hub" cx="190" cy="270" r="15" fill="#0D1220" stroke="#FF7A2F" stroke-width="3"/>
+    </svg>
+    <div class="brand"><div class="logo">TAC</div><span>Logistics</span></div>
+  </div>
+  <div class="content">
+    <h1>
+      <span class="reveal" style="--i:0">Move smarter.</span>
+      <span class="reveal accent" style="--i:1">Deliver faster.</span>
+    </h1>
+    <p class="reveal" style="--i:2">Book cargo by road, rail or air, and follow every shipment live from pickup to doorstep.</p>
+    <button class="primary reveal" style="--i:3">Get started</button>
+    <button class="secondary reveal" style="--i:4">Log in</button>
+  </div>
+</div>
+<script>
+  // Set the path length for the draw-on mask.
+  const len = document.getElementById('route').getTotalLength();
+  document.querySelector('.mask-path').style.setProperty('--len', len);
+</script>
+</body>
+</html>

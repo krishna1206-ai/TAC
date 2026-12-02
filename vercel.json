@@ -1,0 +1,7 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "echo \"No install needed: serving the static web page\"",
+  "buildCommand": "echo \"No build needed: serving the static web page\"",
+  "outputDirectory": "web"
+}
