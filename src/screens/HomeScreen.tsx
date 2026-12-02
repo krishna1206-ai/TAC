@@ -387,6 +387,135 @@ function PressScale({
   );
 }
 
+/**
+ * Primary call to action: a light shine sweeps across it, the arrow nudges
+ * forward and a soft glow pulses out, on a loop. Scales down when pressed.
+ */
+function GetStartedButton({
+  onPress,
+  reduceMotion,
+}: {
+  onPress?: () => void;
+  reduceMotion: boolean;
+}) {
+  const [btnWidth, setBtnWidth] = useState(0);
+  const shine = useRef(new Animated.Value(0)).current;
+  const nudge = useRef(new Animated.Value(0)).current;
+  const halo = useRef(new Animated.Value(0)).current;
+  const press = useRef(new Animated.Value(1)).current;
+
+  useEffect(() => {
+    if (reduceMotion) return;
+    const native = { useNativeDriver: true };
+    const loops = [
+      // shine sweep, then rest
+      Animated.loop(
+        Animated.sequence([
+          Animated.timing(shine, { toValue: 1, duration: 900, easing: Easing.inOut(Easing.quad), ...native }),
+          Animated.delay(2200),
+          Animated.timing(shine, { toValue: 0, duration: 0, ...native }),
+        ]),
+      ),
+      // arrow nudges forward twice, then rests
+      Animated.loop(
+        Animated.sequence([
+          Animated.timing(nudge, { toValue: 1, duration: 220, easing: Easing.out(Easing.quad), ...native }),
+          Animated.timing(nudge, { toValue: 0, duration: 220, easing: Easing.in(Easing.quad), ...native }),
+          Animated.timing(nudge, { toValue: 1, duration: 220, easing: Easing.out(Easing.quad), ...native }),
+          Animated.timing(nudge, { toValue: 0, duration: 220, easing: Easing.in(Easing.quad), ...native }),
+          Animated.delay(1600),
+        ]),
+      ),
+      // glow ring pulses outward
+      Animated.loop(
+        Animated.sequence([
+          Animated.timing(halo, { toValue: 1, duration: 1600, easing: Easing.out(Easing.cubic), ...native }),
+          Animated.delay(500),
+          Animated.timing(halo, { toValue: 0, duration: 0, ...native }),
+        ]),
+      ),
+    ];
+    // Start once the button has slid into view.
+    const start = setTimeout(() => loops.forEach(l => l.start()), 1400);
+    return () => {
+      clearTimeout(start);
+      loops.forEach(l => l.stop());
+    };
+  }, [reduceMotion, shine, nudge, halo]);
+
+  const to = (v: number) =>
+    Animated.spring(press, { toValue: v, speed: 40, bounciness: 6, useNativeDriver: true }).start();
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Get started"
+      onPress={onPress}
+      onPressIn={() => to(0.97)}
+      onPressOut={() => to(1)}
+    >
+      <Animated.View style={{ transform: [{ scale: press }] }}>
+        {/* glow pulse behind the button */}
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            StyleSheet.absoluteFill,
+            styles.halo,
+            {
+              opacity: halo.interpolate({ inputRange: [0, 1], outputRange: [0.45, 0] }),
+              transform: [
+                { scaleX: halo.interpolate({ inputRange: [0, 1], outputRange: [1, 1.06] }) },
+                { scaleY: halo.interpolate({ inputRange: [0, 1], outputRange: [1, 1.35] }) },
+              ],
+            },
+          ]}
+        />
+        <View
+          style={[styles.primaryBtn, styles.clip]}
+          onLayout={e => setBtnWidth(e.nativeEvent.layout.width)}
+        >
+          {/* shine sweep */}
+          {btnWidth > 0 && (
+            <Animated.View
+              pointerEvents="none"
+              style={[
+                styles.shine,
+                {
+                  transform: [
+                    {
+                      translateX: shine.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [-80, btnWidth + 20],
+                      }),
+                    },
+                    { skewX: '-20deg' },
+                  ],
+                },
+              ]}
+            />
+          )}
+          <View style={styles.ctaRow}>
+            <Text style={styles.primaryText}>Get started</Text>
+            <Animated.Text
+              style={[
+                styles.primaryText,
+                styles.arrow,
+                {
+                  transform: [
+                    { translateX: nudge.interpolate({ inputRange: [0, 1], outputRange: [0, 5] }) },
+                  ],
+                },
+              ]}
+            >
+              →
+            </Animated.Text>
+          </View>
+        </View>
+      </Animated.View>
+    </Pressable>
+  );
+}
+
 type Props = {
   onGetStarted?: () => void;
   onLogin?: () => void;
@@ -448,9 +577,7 @@ export default function HomeScreen({ onGetStarted, onLogin }: Props) {
             </Text>
           </Reveal>
           <Reveal index={3} reduceMotion={reduceMotion}>
-            <PressScale onPress={onGetStarted} style={styles.primaryBtn}>
-              <Text style={styles.primaryText}>Get started</Text>
-            </PressScale>
+            <GetStartedButton onPress={onGetStarted} reduceMotion={reduceMotion} />
           </Reveal>
           <Reveal index={4} reduceMotion={reduceMotion}>
             <PressScale onPress={onLogin} style={styles.secondaryBtn}>
@@ -537,6 +664,29 @@ const styles = StyleSheet.create({
     color: COLORS.bg,
     fontSize: 16,
     fontWeight: '700',
+  },
+  clip: {
+    overflow: 'hidden',
+  },
+  halo: {
+    borderRadius: 16,
+    backgroundColor: COLORS.orange,
+  },
+  shine: {
+    position: 'absolute',
+    top: -10,
+    bottom: -10,
+    left: 0,
+    width: 50,
+    backgroundColor: 'rgba(255,255,255,0.35)',
+  },
+  ctaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  arrow: {
+    marginLeft: 8,
+    fontSize: 18,
   },
   secondaryBtn: {
     height: 54,

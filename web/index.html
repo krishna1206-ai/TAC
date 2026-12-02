@@ -52,6 +52,17 @@
   .hub-icon { transform-box:fill-box; transform-origin:center; }
   .hub-icon.swap { animation:pop .5s var(--ease); }
   @keyframes drop { 0% { opacity:0; transform:translateY(-16px) } 30% { opacity:1 } 70% { transform:translateY(2px) } 100% { opacity:1; transform:none } }
+  /* Get started: slide in, then glow pulse + shine sweep + arrow nudge */
+  .cta { position:relative; overflow:hidden; display:flex; align-items:center; justify-content:center; gap:8px;
+         animation:fadeUp .6s var(--ease) .83s both, ctaGlow 2.1s var(--ease) 1.4s infinite; }
+  .cta::before { content:""; position:absolute; top:-10px; bottom:-10px; left:0; width:50px;
+                 background:rgba(255,255,255,.35); transform:translateX(-80px) skewX(-20deg);
+                 animation:ctaShine 3.1s ease-in-out 1.4s infinite; pointer-events:none; }
+  .cta .arrow { display:inline-block; font-size:18px; animation:ctaNudge 2.5s ease-in-out 1.4s infinite; }
+  @keyframes ctaGlow  { 0% { box-shadow:0 0 0 0 rgba(255,122,47,.45) } 76%,100% { box-shadow:0 0 0 12px rgba(255,122,47,0) } }
+  @keyframes ctaShine { 0% { transform:translateX(-80px) skewX(-20deg) } 29%,100% { transform:translateX(420px) skewX(-20deg) } }
+  @keyframes ctaNudge { 0%,18%,36%,100% { transform:none } 9%,27% { transform:translateX(5px) } }
+
   .pin.origin { animation:drop .6s var(--ease) .2s both; }
   .pin.dest   { animation:drop .6s var(--ease) 2.1s both; }
 
@@ -108,7 +119,7 @@
       <span class="reveal accent" style="--i:1">Deliver faster.</span>
     </h1>
     <p class="reveal" style="--i:2">Book cargo by road, rail or air, and follow every shipment live from pickup to doorstep.</p>
-    <button class="primary reveal" style="--i:3">Get started</button>
+    <button class="primary cta">Get started <span class="arrow" aria-hidden="true">→</span></button>
     <button class="secondary reveal" style="--i:4">Log in</button>
   </div>
 </div>
