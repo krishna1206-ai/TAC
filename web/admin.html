@@ -500,7 +500,7 @@ function openDrawer(id) {
 
   $('drawer-root').innerHTML = `
     <div class="scrim" data-close></div>
-    <aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="dr-title">
+    <div class="drawer" role="dialog" aria-modal="true" aria-labelledby="dr-title">
       <header><h2 id="dr-title">${esc(b.id)}</h2>${pill(b)}<button class="x" data-close aria-label="Close">✕</button></header>
       <p class="muted">${esc(b.client)} · booked ${timeAgo(b.createdAt || now)}</p>
 
@@ -543,7 +543,7 @@ function openDrawer(id) {
 
       <h3>History</h3>
       <ul class="history">${[...b.history].reverse().map(h => `<li><div>${esc(h.text)}<time>${clock(h.at)}</time></div></li>`).join('')}</ul>
-    </aside>`;
+    </div>`;
 
   const update = (changes, text) => {
     const cur = BOOKINGS.find(x => x.id === id);
