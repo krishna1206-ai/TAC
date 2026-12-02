@@ -156,14 +156,25 @@
   /* ---------- responsive ---------- */
   @media (max-width:1100px) { .kpis { grid-template-columns:repeat(2, 1fr); } .grid2 { grid-template-columns:1fr; } }
   @media (max-width:860px) {
+    html, body { overflow-x:hidden; overflow-x:clip; }
     .shell { grid-template-columns:1fr; }
-    aside { position:sticky; top:0; z-index:5; height:auto; flex-direction:row; align-items:center; padding:10px 12px; border-right:0; border-bottom:1px solid var(--ring); overflow-x:auto; }
-    aside .brand { padding:0 8px 0 0; }
-    aside .brand span:last-child { display:none; }
-    .nav-btn { width:auto; height:38px; white-space:nowrap; }
-    aside .me { margin:0 0 0 auto; border:0; padding:0; }
-    aside .me div { display:none; }
-    main { padding:20px 16px 40px; }
+    /* Side menu becomes a fixed bottom bar: Overview · Bookings · Drivers · Sign out */
+    aside { position:fixed; top:auto; left:0; right:0; bottom:0; z-index:5; height:auto; flex-direction:row; gap:0;
+            padding:6px 4px max(6px, env(safe-area-inset-bottom)); border-right:0; border-top:1px solid var(--ring); }
+    aside .brand { display:none; }
+    .nav-btn { flex:1; flex-direction:column; justify-content:center; gap:3px; width:auto; height:54px; padding:0 4px;
+               font-size:11px; text-align:center; position:relative; }
+    .nav-btn .count { position:absolute; top:2px; left:calc(50% + 6px); margin:0; min-width:18px; height:18px; font-size:10px; }
+    aside .me { flex:1; margin:0; padding:0; border:0; justify-content:center; }
+    aside .me .avatar { display:none; }
+    aside .me div { display:flex; flex-direction:column; align-items:center; }
+    aside .me strong { display:none; }
+    aside .me button { display:flex; flex-direction:column; align-items:center; gap:3px; font-size:11px; font-weight:600; color:var(--muted); }
+    aside .me button::before { content:"⎋"; font-size:18px; line-height:20px; }
+    main { padding:20px 16px 96px; }
+    .top .demo { margin-left:0; }
+    .toast { left:16px; right:16px; bottom:84px; max-width:none; }
+    input, select, textarea { font-size:16px !important; } /* stop iPhone zoom on focus */
     .search { min-width:0; width:100%; margin-left:0; }
     thead { display:none; }
     table, tbody, tr, td { display:block; width:100%; }

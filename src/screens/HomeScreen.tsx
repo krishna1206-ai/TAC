@@ -3,6 +3,7 @@ import {
   AccessibilityInfo,
   Animated,
   Easing,
+  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -12,6 +13,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ADMIN_URL } from '../config';
 import { COLORS } from '../theme';
 
 // Hero artwork is laid out on a 390 x 470 design grid and scaled to screen width.
@@ -578,6 +580,20 @@ export default function HomeScreen({ onGetStarted, onLogin }: Props) {
               <Text style={styles.secondaryText}>Log in</Text>
             </PressScale>
           </Reveal>
+          <Reveal index={5} reduceMotion={reduceMotion}>
+            {/* The admin panel is a web page; open it in the phone's browser. */}
+            <Pressable
+              onPress={() => Linking.openURL(ADMIN_URL)}
+              accessibilityRole="link"
+              accessibilityLabel="TAC staff: open admin login"
+              hitSlop={8}
+              style={styles.adminLink}
+            >
+              <Text style={styles.adminText}>
+                TAC staff? <Text style={styles.adminStrong}>Admin login →</Text>
+              </Text>
+            </Pressable>
+          </Reveal>
         </View>
       </ScrollView>
     </View>
@@ -694,6 +710,19 @@ const styles = StyleSheet.create({
   secondaryText: {
     color: COLORS.white,
     fontSize: 16,
+    fontWeight: '700',
+  },
+  adminLink: {
+    alignSelf: 'center',
+    marginTop: 20,
+    padding: 8,
+  },
+  adminText: {
+    color: COLORS.muted,
+    fontSize: 13,
+  },
+  adminStrong: {
+    color: COLORS.orange,
     fontWeight: '700',
   },
 });

@@ -5,15 +5,16 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TAC Logistics – Home preview</title>
 <style>
-  :root { --bg:#0D1220; --orange:#FF7A2F; --muted:#A3ACC2; --ring:#262E45; --ease:cubic-bezier(.22,.61,.36,1); }
+  :root { color-scheme:dark; --bg:#0D1220; --orange:#FF7A2F; --muted:#A3ACC2; --ring:#262E45; --ease:cubic-bezier(.22,.61,.36,1); }
   * { box-sizing:border-box; margin:0; padding:0; }
   body { background:#05070d; min-height:100vh; display:flex; justify-content:center; align-items:center;
          font-family:Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   .phone { width:390px; max-width:100vw; background:var(--bg); overflow:hidden; position:relative;
            border-radius:28px; box-shadow:0 20px 60px rgba(0,0,0,.6); }
   @media (max-width:430px){ body{align-items:stretch} .phone{border-radius:0; min-height:100vh} }
-  .hero { position:relative; width:100%; aspect-ratio:390/470; }
-  .hero svg { position:absolute; inset:0; width:100%; height:100%; overflow:visible; }
+  html, body { overflow-x:hidden; overflow-x:clip; }
+  .hero { position:relative; width:100%; aspect-ratio:390/470; overflow:hidden; }
+  .hero svg { position:absolute; inset:0; width:100%; height:100%; }
   .brand { position:absolute; top:64px; left:28px; display:flex; align-items:center; gap:12px; }
   .logo { border:2px solid var(--orange); border-radius:10px; padding:4px 10px; color:var(--orange);
           font-weight:800; font-size:20px; letter-spacing:.5px; }
@@ -28,6 +29,9 @@
   button:active { transform:scale(.97); opacity:.9; }
   .primary { background:var(--orange); color:var(--bg); border:0; }
   .secondary { background:transparent; color:#fff; border:1px solid var(--ring); margin-top:12px; }
+  .admin-link { display:block; text-align:center; margin-top:20px; padding:8px; color:var(--muted); font-size:13px; text-decoration:none; }
+  .admin-link strong { color:var(--orange); font-weight:700; }
+  .admin-link:hover strong, .admin-link:focus-visible strong { text-decoration:underline; }
 
   /* ---------- animation ---------- */
   @keyframes fadeUp   { from { opacity:0; transform:translateY(24px) } to { opacity:1; transform:none } }
@@ -121,6 +125,7 @@
     <p class="reveal" style="--i:2">Book cargo by road, rail or air, and follow every shipment live from pickup to doorstep.</p>
     <button class="primary cta" onclick="location.href='signup.html'">Get started <span class="arrow" aria-hidden="true">→</span></button>
     <button class="secondary reveal" style="--i:4" onclick="location.href='login.html'">Log in</button>
+    <a class="admin-link reveal" style="--i:5" href="admin.html">TAC staff? <strong>Admin login →</strong></a>
   </div>
 </div>
 <script>
