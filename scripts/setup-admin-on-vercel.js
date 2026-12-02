@@ -18,14 +18,17 @@ const { hashPassword } = require('../api/_lib/auth');
 const ROOT = path.join(__dirname, '..');
 const isWin = process.platform === 'win32';
 
+// Run npx through Node itself (no shell), so nothing is passed through cmd.exe.
+const NPX_CLI = path.join(path.dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npx-cli.js');
+
 /** Runs the Vercel CLI. `input` (if given) is sent on stdin; otherwise the user can interact. */
 function vercel(args, input) {
-  return spawnSync(isWin ? 'npx.cmd' : 'npx', ['--yes', 'vercel', ...args], {
+  const [cmd, pre] = fs.existsSync(NPX_CLI) ? [process.execPath, [NPX_CLI]] : [isWin ? 'npx.cmd' : 'npx', []];
+  return spawnSync(cmd, [...pre, '--yes', 'vercel', ...args], {
     cwd: ROOT,
     input,
     stdio: input === undefined ? 'inherit' : ['pipe', 'pipe', 'pipe'],
     encoding: 'utf8',
-    shell: isWin, // npx.cmd needs a shell on Windows; arguments here are fixed, values go via stdin
   });
 }
 
@@ -33,10 +36,16 @@ function ask(question, { hidden = false } = {}) {
   return new Promise(resolve => {
     const rl = readline.createInterface({ input: process.stdin, output: process.stdout, terminal: true });
     if (hidden) rl._writeToOutput = s => rl.output.write(s.includes(question) ? s : '');
+    let answered = false;
     rl.question(question, answer => {
+      answered = true;
       rl.close();
       if (hidden) process.stdout.write('\n');
       resolve(answer.trim());
+    });
+    // If the input closes without an answer, say so instead of exiting silently.
+    rl.on('close', () => {
+      if (!answered) fail('No input received. Run the script again in the VS Code terminal and type your answers.');
     });
   });
 }
@@ -55,9 +64,16 @@ function fail(msg) {
   console.log(`Signed in to Vercel as: ${who.stdout.trim().split('\n').pop()}`);
 
   // 2. Linked to the project? (creates .vercel/project.json; it is git-ignored)
-  if (!fs.existsSync(path.join(ROOT, '.vercel', 'project.json'))) {
+  // Older CLIs write .vercel/project.json; newer git-linked ones write .vercel/repo.json.
+  const linked = ['project.json', 'repo.json'].some(f => fs.existsSync(path.join(ROOT, '.vercel', f)));
+  if (!linked) {
     console.log('\nLinking this folder to your Vercel project. Choose the project that serves tac-eight.vercel.app.\n');
     if (vercel(['link']).status !== 0) fail('Linking failed. Run  npx vercel link  and pick the "tac" project.');
+    // The interactive link step can leave the terminal's input closed for this
+    // process, so stop here; the next run skips linking and asks for the details.
+    console.log('\n✔ Linked. Now run this script once more to set the admin email and password:');
+    console.log('   node scripts/setup-admin-on-vercel.js\n');
+    process.exit(0);
   }
 
   // 3. Details
