@@ -33,8 +33,9 @@
                   white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .icon-btn { position:relative; width:44px; height:44px; border-radius:14px; border:1px solid var(--ring);
               background:none; color:#fff; font-size:18px; cursor:pointer; }
-  .icon-btn .badge { position:absolute; top:10px; right:11px; width:8px; height:8px; border-radius:50%;
-                     background:var(--orange); border:1.5px solid var(--bg); }
+  .icon-btn .badge { position:absolute; top:4px; right:4px; min-width:18px; height:18px; padding:0 4px; border-radius:9px;
+                     background:var(--orange); border:2px solid var(--bg); color:var(--bg); font-size:9px; font-weight:800;
+                     display:grid; place-items:center; }
   .avatar { width:44px; height:44px; border-radius:50%; border:0; background:var(--orange); color:var(--bg);
             font-weight:800; font-size:16px; cursor:pointer; display:grid; place-items:center; }
   .toast { position:absolute; left:20px; right:20px; top:100px; z-index:5; background:var(--field); border:1px solid var(--ring);
@@ -204,6 +205,74 @@
   .sum dt { color:var(--muted); }
   .sum dd { font-weight:700; text-align:right; }
 
+  /* ---- profile pages ---- */
+  .card-btn { width:100%; text-align:left; color:#fff; cursor:pointer; }
+  .card .grow { flex:1; min-width:0; }
+  .card .grow span { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .edit-link { color:var(--orange); font-weight:700; font-size:14px; }
+  .bfield textarea, .textarea { width:100%; border-radius:14px; border:1px solid var(--ring); background:var(--field); color:#fff;
+                                font-size:15px; font-family:inherit; padding:14px; outline:0; resize:vertical; line-height:1.4; }
+  .bfield textarea:focus, .textarea:focus { border-color:var(--orange); }
+  .bfield.invalid textarea { border-color:var(--error); }
+  .counter { color:var(--subtle); font-size:12px; text-align:right; margin:6px 0 12px; }
+  .bbtn.danger { color:var(--error); border-color:rgba(255,107,107,.4); }
+  .addr { display:flex; align-items:center; gap:12px; width:100%; text-align:left; color:#fff; padding:14px; margin-bottom:10px;
+          border-radius:16px; border:1px solid var(--ring); background:var(--field); cursor:pointer; }
+  .addr.default { border-color:rgba(255,122,47,.45); }
+  .addr .grow { flex:1; min-width:0; }
+  .addr strong { font-size:15px; }
+  .addr .tag { margin-left:8px; color:var(--orange); font-size:11px; font-weight:800; border:1px solid rgba(255,122,47,.45); border-radius:6px; padding:1px 6px; }
+  .addr p { color:var(--muted); font-size:13px; margin-top:4px; line-height:18px; }
+  .addr .make-default { display:inline-block; margin-top:8px; color:var(--orange); font-size:12px; font-weight:700; background:none; border:0; padding:0; cursor:pointer; }
+  .addr .chev { color:var(--subtle); font-size:22px; }
+  .addr-chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+  .addr-chips button { border-radius:14px; border:1px solid var(--ring); background:none; color:var(--muted); font-size:12px; font-weight:700; padding:5px 10px; cursor:pointer; }
+  .addr-chips button:hover { border-color:var(--muted); color:#fff; }
+  .faq details + details { border-top:1px solid var(--ring); }
+  .faq summary { list-style:none; display:flex; justify-content:space-between; align-items:center; gap:12px; min-height:52px; padding:0 16px; font-size:15px; font-weight:600; cursor:pointer; }
+  .faq summary::-webkit-details-marker { display:none; }
+  .faq summary::after { content:"+"; color:var(--subtle); font-size:20px; }
+  .faq details[open] summary::after { content:"−"; }
+  .faq details p { color:var(--muted); font-size:14px; line-height:20px; padding:0 16px 14px; }
+  .notice { border:1px solid rgba(61,214,140,.4); background:rgba(61,214,140,.1); color:var(--success); border-radius:12px; padding:12px; font-size:14px; font-weight:600; margin-bottom:14px; }
+  .ticket { padding:14px; }
+  .ticket + .ticket { border-top:1px solid var(--ring); }
+  .ticket p { color:var(--muted); font-size:13px; margin-top:4px; }
+  .ticket small { display:block; color:var(--orange); font-size:12px; font-weight:700; margin-top:6px; }
+
+  /* ---- notifications ---- */
+  .notif-head { display:flex; align-items:flex-start; gap:12px; }
+  .notif-head > div { flex:1; }
+  .link-btn { background:none; border:0; color:var(--orange); font-weight:700; font-size:14px; cursor:pointer; padding:8px 0; }
+  .notif { display:flex; gap:12px; width:100%; text-align:left; color:#fff; padding:14px; margin-bottom:10px; border-radius:16px;
+           border:1px solid var(--ring); background:var(--field); }
+  button.notif { cursor:pointer; }
+  .notif.new { border-color:rgba(255,122,47,.4); background:rgba(255,122,47,.06); }
+  .notif .ndot { flex:none; width:8px; height:8px; border-radius:50%; margin-top:6px; }
+  .notif.new .ndot { background:var(--orange); }
+  .notif .grow { flex:1; min-width:0; }
+  .notif .nt { display:flex; justify-content:space-between; gap:8px; }
+  .notif strong { font-size:15px; }
+  .notif time { color:var(--subtle); font-size:12px; white-space:nowrap; }
+  .notif p { color:var(--muted); font-size:13px; line-height:18px; margin-top:4px; }
+
+  /* ---- track actions ---- */
+  .tactions { display:flex; gap:8px; margin-top:12px; }
+  .tactions .bbtn { flex:1; height:46px; font-size:14px; margin:0; }
+  .tnote { color:var(--subtle); font-size:12px; margin-top:8px; }
+  .rate { border-radius:18px; border:1px solid var(--ring); background:var(--field); padding:16px; margin-top:14px; }
+  .rate strong { display:block; font-size:16px; }
+  .rate .rsub { color:var(--muted); font-size:13px; margin-top:2px; }
+  .stars { display:flex; align-items:center; gap:4px; margin:10px 0; }
+  .stars button { background:none; border:0; color:var(--ring); font-size:34px; line-height:1; cursor:pointer; padding:0 2px; }
+  .stars button.on { color:#FFC24B; }
+  .stars span { color:#fff; font-weight:700; margin-left:6px; }
+  .rated { color:#FFC24B; font-size:26px; margin-top:6px; letter-spacing:2px; }
+  .rated i { color:var(--ring); font-style:normal; }
+  .rate .comment { color:var(--muted); font-style:italic; margin-top:6px; }
+  .rate .thanks { color:var(--success); font-size:13px; font-weight:700; margin-top:8px; }
+  .rate textarea { margin-bottom:12px; }
+
   /* ---- bottom navigation ---- */
   nav { flex:none; display:flex; position:relative; background:#0A0E19; border-top:1px solid var(--ring);
         padding:10px 0 max(10px, env(safe-area-inset-bottom)); }
@@ -231,7 +300,7 @@
     <section class="view" data-view="home">
       <header class="rise" style="--i:0">
         <div class="hello"><small id="greet">Good evening</small><strong id="name"></strong></div>
-        <button class="icon-btn" id="bell" aria-label="Notifications, 1 new">🔔<span class="badge"></span></button>
+        <button class="icon-btn" id="bell" data-push="notifications" aria-label="Notifications">🔔<span class="badge" id="bell-badge" hidden></span></button>
         <button class="avatar" id="avatar" aria-label="Profile">T</button>
       </header>
 
@@ -275,9 +344,11 @@
 
         <h3 class="bsec">Route</h3>
         <div class="bfield" data-b="pickup"><label for="b-pickup">Pickup address</label>
-          <input id="b-pickup" placeholder="e.g. Ring Road, Surat" autocomplete="off"><p class="berr"></p></div>
+          <input id="b-pickup" placeholder="e.g. Ring Road, Surat" autocomplete="off"><p class="berr"></p>
+          <div class="addr-chips" data-for="b-pickup"></div></div>
         <div class="bfield" data-b="drop"><label for="b-drop">Drop address</label>
-          <input id="b-drop" placeholder="e.g. GIDC, Ankleshwar" autocomplete="off"><p class="berr"></p></div>
+          <input id="b-drop" placeholder="e.g. GIDC, Ankleshwar" autocomplete="off"><p class="berr"></p>
+          <div class="addr-chips" data-for="b-drop"></div></div>
 
         <h3 class="bsec">Pickup time</h3>
         <div class="pills" id="b-days" role="radiogroup" aria-label="Day"></div>
@@ -321,14 +392,15 @@
     <!-- PROFILE -->
     <section class="view" data-view="profile" hidden>
       <h1>Profile</h1>
-      <div class="card">
+      <button class="card card-btn" data-push="profile-edit" aria-label="Edit profile">
         <div class="avatar" id="p-avatar">T</div>
-        <div><strong id="p-name">TAC member</strong><span>Receiver · Surat</span></div>
-      </div>
+        <div class="grow"><strong id="p-name">TAC member</strong><span id="p-contact">Add your phone and email</span></div>
+        <span class="edit-link">Edit</span>
+      </button>
       <p class="group">Delivery</p>
       <div class="box">
-        <button class="prow soon">Delivery address <em>Surat</em></button>
-        <button class="prow soon">Delivery instructions <em></em></button>
+        <button class="prow" data-push="profile-addresses">Saved addresses <em id="p-addr-sum"></em></button>
+        <button class="prow" data-push="profile-instructions">Delivery instructions <em id="p-instr-sum"></em></button>
       </div>
       <p class="group">Notifications</p>
       <div class="box">
@@ -337,10 +409,92 @@
       </div>
       <p class="group">Support</p>
       <div class="box">
-        <button class="prow soon">Help &amp; support <em></em></button>
+        <button class="prow" data-push="profile-help">Help &amp; support <em></em></button>
         <div class="prow">App version <em class="plain">0.0.1</em></div>
       </div>
       <button class="logout" id="logout">Log out</button>
+    </section>
+
+    <!-- PROFILE › EDIT -->
+    <section class="view" data-view="profile-edit" hidden>
+      <form id="edit-form" novalidate>
+        <h1>Edit profile</h1>
+        <p class="sub">Drivers and our team use these to reach you.</p>
+        <div class="bfield" data-e="name"><label for="e-name">Full name</label><input id="e-name" autocomplete="name"><p class="berr"></p></div>
+        <div class="bfield" data-e="phone"><label for="e-phone">Phone</label><input id="e-phone" type="tel" autocomplete="tel" placeholder="+91 98765 43210"><p class="berr"></p></div>
+        <div class="bfield" data-e="email"><label for="e-email">Email</label><input id="e-email" type="email" autocomplete="email" placeholder="you@company.com"><p class="berr"></p></div>
+        <button class="bbtn" type="submit" style="margin-top:10px">Save changes</button>
+        <button class="bbtn secondary" type="button" data-up="profile">Cancel</button>
+      </form>
+    </section>
+
+    <!-- PROFILE › ADDRESSES -->
+    <section class="view" data-view="profile-addresses" hidden>
+      <h1>Saved addresses</h1>
+      <p class="sub">Tap one to edit. They appear as shortcuts when you book.</p>
+      <div id="addr-list"></div>
+      <button class="bbtn" type="button" id="addr-add" style="margin-top:14px">+ Add address</button>
+      <button class="bbtn secondary" type="button" data-up="profile">Done</button>
+    </section>
+
+    <!-- PROFILE › ADDRESS FORM -->
+    <section class="view" data-view="profile-address" hidden>
+      <form id="addr-form" novalidate>
+        <h1 id="addr-title">Add address</h1>
+        <h3 class="bsec">Label</h3>
+        <div class="pills" id="addr-labels" role="radiogroup" aria-label="Label"></div>
+        <div class="bfield" data-a="line" style="margin-top:16px"><label for="addr-line">Full address</label>
+          <textarea id="addr-line" class="textarea" rows="3" placeholder="Shop no., building, street, area, city"></textarea><p class="berr"></p></div>
+        <label class="extra"><strong>Use as default</strong><input type="checkbox" class="switch" id="addr-default"></label>
+        <button class="bbtn" type="submit" style="margin-top:20px">Save address</button>
+        <button class="bbtn secondary danger" type="button" id="addr-delete">Delete address</button>
+        <button class="bbtn secondary" type="button" data-up="profile-addresses">Cancel</button>
+      </form>
+    </section>
+
+    <!-- PROFILE › INSTRUCTIONS -->
+    <section class="view" data-view="profile-instructions" hidden>
+      <h1>Delivery instructions</h1>
+      <p class="sub">Shared with the driver on every booking.</p>
+      <h3 class="bsec">Quick add</h3>
+      <div class="pills" id="instr-quick"></div>
+      <textarea id="instr-text" class="textarea" rows="5" maxlength="300" style="margin-top:16px"
+                placeholder="e.g. Call 10 minutes before. Unload at gate 2." aria-label="Delivery instructions"></textarea>
+      <p class="counter" id="instr-count">0/300</p>
+      <button class="bbtn" type="button" id="instr-save">Save instructions</button>
+      <button class="bbtn secondary" type="button" id="instr-clear">Clear</button>
+      <button class="bbtn secondary" type="button" data-up="profile">Cancel</button>
+    </section>
+
+    <!-- PROFILE › HELP -->
+    <section class="view" data-view="profile-help" hidden>
+      <h1>Help &amp; support</h1>
+      <p class="sub">Answers to common questions, or send us a message.</p>
+      <p class="group">Common questions</p>
+      <div class="box faq" id="faq"></div>
+      <p class="group">Contact support</p>
+      <div class="notice" id="help-sent" role="status" hidden></div>
+      <form id="help-form" novalidate>
+        <h3 class="bsec" style="margin-top:0">Topic</h3>
+        <div class="pills" id="help-topics" role="radiogroup" aria-label="Topic"></div>
+        <h3 class="bsec">Related shipment (optional)</h3>
+        <div class="pills" id="help-ships" role="radiogroup" aria-label="Related shipment"></div>
+        <div class="bfield" data-h="msg" style="margin-top:16px"><label for="help-msg">Message</label>
+          <textarea id="help-msg" class="textarea" rows="4" placeholder="How can we help?"></textarea><p class="berr"></p></div>
+        <button class="bbtn" type="submit">Send message</button>
+      </form>
+      <div id="tickets"></div>
+      <button class="bbtn secondary" type="button" data-up="profile">Done</button>
+    </section>
+
+    <!-- NOTIFICATIONS -->
+    <section class="view" data-view="notifications" hidden>
+      <div class="notif-head">
+        <div><h1>Notifications</h1><p class="sub" id="notif-sub"></p></div>
+        <button class="link-btn" id="notif-read">Mark all read</button>
+      </div>
+      <div id="notif-list"></div>
+      <button class="bbtn secondary" type="button" data-up="home">Back to home</button>
     </section>
   </div>
 
@@ -371,24 +525,42 @@
     { id: 'TAC-47790', sender: 'Bharat Electronics', from: 'Delhi', to: 'Surat', mode: 'Rail', status: 'transit', step: 1, progress: .35, eta: 'Fri, 4 Dec', contents: '1 pallet · 120 kg' },
     { id: 'TAC-46022', sender: 'Patel Hardware', from: 'Rajkot', to: 'Surat', mode: 'Road', status: 'delivered', step: 3, progress: 1, eta: 'Delivered Mon, 30 Nov', contents: '3 cartons · 42 kg' },
   ];
-  // Vehicle bookings made on this device are kept in localStorage (no backend yet).
-  const loadBookings = () => { try { return JSON.parse(localStorage.getItem('tac_bookings') || '[]'); } catch { return []; } };
-  const SHIPMENTS = [...loadBookings(), ...SAMPLE];
+  // Everything below is kept in this browser's localStorage until there is a backend.
+  const readJSON = (k, fallback) => { try { return JSON.parse(localStorage.getItem(k)) ?? fallback; } catch { return fallback; } };
+  const writeJSON = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+  // Vehicle bookings made on this device (shared with admin.html).
+  const loadBookings = () => readJSON('tac_bookings', []);
+  // Bookings first, then sample shipments; ratings of sample shipments live in tac_ratings.
+  const loadShipments = () => {
+    const ratings = readJSON('tac_ratings', {});
+    return [...loadBookings(), ...SAMPLE].map(s => (!s.rating && ratings[s.id] ? { ...s, rating: ratings[s.id] } : s));
+  };
+  const SHIPMENTS = loadShipments();
   const featured = () => SHIPMENTS.find(s => s.status === 'out') || SHIPMENTS.find(s => s.status === 'transit')
     || SHIPMENTS.find(s => s.status === 'booked') || SHIPMENTS[0];
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   // ---------- user ----------
-  const name = (localStorage.getItem('tac_user') || '').trim();
-  const first = name.split(/\s+/)[0] || '';
-  const ini = name.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('') || 'T';
-  const h = new Date().getHours();
-  $('greet').textContent = (h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening') + (first ? ',' : '');
-  $('name').textContent = first;
-  $('avatar').textContent = ini;
-  $('p-avatar').textContent = ini;
-  $('p-name').textContent = name || 'TAC member';
+  const loginName = (localStorage.getItem('tac_user') || '').trim();
+  let profile = readJSON('tac_profile', null);
+  if (!profile || (loginName && profile.loginName !== loginName)) {
+    // First visit after logging in: start the profile from the login name.
+    profile = { name: loginName, phone: '', email: '', loginName };
+    writeJSON('tac_profile', profile);
+  }
+  const initialsOf = n => n.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('') || 'T';
+  function renderUser() {
+    const first = profile.name.split(/\s+/)[0] || '';
+    const h = new Date().getHours();
+    $('greet').textContent = (h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening') + (first ? ',' : '');
+    $('name').textContent = first;
+    $('avatar').textContent = initialsOf(profile.name);
+    $('p-avatar').textContent = initialsOf(profile.name);
+    $('p-name').textContent = profile.name || 'TAC member';
+    $('p-contact').textContent = [profile.phone, profile.email].filter(Boolean).join(' · ') || 'Add your phone and email';
+  }
+  renderUser();
 
   // ---------- shared pieces ----------
   const chipHTML = st => `<span class="chip" style="color:${COLOR[st]};border-color:${COLOR[st]}55;background:${COLOR[st]}1A">${LABEL[st]}</span>`;
@@ -406,11 +578,11 @@
     </button>`;
 
   const heroHTML = s => `
-    <div class="hero-top">${s.status === 'delivered' || s.status === 'booked'
-      ? chipHTML(s.status)
-      : '<span class="live"><i></i>LIVE</span>'}<span class="hero-id">${esc(s.id)}</span></div>
-    <p class="label">${s.status === 'delivered' ? 'Status' : s.status === 'booked' ? 'Pickup' : 'Arriving'}</p>
-    <p class="eta">${esc(s.eta)}</p>
+    <div class="hero-top">${isActive(s) && s.status !== 'booked'
+      ? '<span class="live"><i></i>LIVE</span>'
+      : chipHTML(s.status)}<span class="hero-id">${esc(s.id)}</span></div>
+    <p class="label">${!isActive(s) ? 'Status' : s.status === 'booked' ? 'Pickup' : 'Arriving'}</p>
+    <p class="eta">${esc(s.status === 'cancelled' ? 'Cancelled' : s.eta)}</p>
     <p class="from">${esc(s.vehicleId ? `${s.sender} · ${s.contents}` : `From ${s.sender} · ${s.mode}`)}</p>
     ${s.driver ? `<p class="from">Driver: <strong style="color:#fff">${esc(s.driver.name)}</strong> · ${esc(s.driver.plate)} · ${esc(s.driver.phone)}</p>` : ''}
     <div class="cities"><span>${esc(s.from)}</span><span>${esc(s.to)}</span></div>
@@ -426,31 +598,58 @@
 
   // ---------- tabs ----------
   const TABS = ['home', 'shipments', 'book', 'track', 'profile'];
+  // Pages opened from a tab; the tab stays highlighted.
+  const SUBVIEWS = {
+    notifications: 'home', 'profile-edit': 'profile', 'profile-addresses': 'profile',
+    'profile-address': 'profile', 'profile-instructions': 'profile', 'profile-help': 'profile',
+  };
+  const ON_ENTER = {}; // view -> function run when the view opens (filled in below)
   let current = 'home';
-  function show(tab) {
-    current = tab;
-    document.querySelectorAll('.view').forEach(v => (v.hidden = v.dataset.view !== tab));
-    document.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === tab));
-    const btn = document.querySelector(`nav button[data-tab="${tab}"]`);
+  let pushDepth = 0; // sub-pages opened with push(), so "Done" can go back in history
+
+  function positionIndicator() {
+    const btn = document.querySelector(`nav button[data-tab="${SUBVIEWS[current] || current}"]`);
     $('indicator').style.transform = `translateX(${btn.offsetLeft + btn.offsetWidth / 2 - 16}px)`;
-    $('views').scrollTop = 0;
-    if (location.hash.slice(1) !== tab) history.replaceState(null, '', tab === 'home' ? location.pathname : '#' + tab);
   }
+  function show(view) {
+    if (!TABS.includes(view) && !SUBVIEWS[view]) view = 'home';
+    current = view;
+    const tab = SUBVIEWS[view] || view;
+    document.querySelectorAll('.view').forEach(v => (v.hidden = v.dataset.view !== view));
+    document.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === tab));
+    positionIndicator();
+    $('views').scrollTop = 0;
+    ON_ENTER[view]?.();
+    const want = view === 'home' ? '' : '#' + view;
+    if (location.hash !== want) history.replaceState(null, '', want || location.pathname);
+  }
+  // Open a sub-page as a new history entry (browser back returns).
+  const push = view => { pushDepth++; location.hash = view; };
+  // Leave a sub-page: go back if we pushed it, otherwise jump to the parent.
+  const up = view => { if (pushDepth > 0) { pushDepth--; history.back(); } else show(view); };
+  window.addEventListener('hashchange', () => show(location.hash.slice(1) || 'home'));
+
   document.querySelectorAll('nav button').forEach(b => b.addEventListener('click', () => {
     if (b.dataset.tab === 'track') { $('track-id').value = ''; renderTrack(''); }
+    pushDepth = 0;
     show(b.dataset.tab);
   }));
-  // Any shipment row opens it on the Track tab; [data-goto] buttons switch tabs.
+  // Delegated clicks: shipment rows open Track; [data-goto] switches tab; [data-push]/[data-up] for sub-pages.
   document.addEventListener('click', e => {
+    const p = e.target.closest('[data-push]');
+    if (p) return push(p.dataset.push);
+    const u = e.target.closest('[data-up]');
+    if (u) return up(u.dataset.up);
     const go = e.target.closest('[data-goto]');
     if (go) return show(go.dataset.goto);
     const row = e.target.closest('[data-open]');
     if (!row) return;
     $('track-id').value = row.dataset.open;
     renderTrack(row.dataset.open);
+    pushDepth = 0;
     show('track');
   });
-  window.addEventListener('resize', () => show(current));
+  window.addEventListener('resize', positionIndicator);
 
   // ---------- home ----------
   let next;
@@ -482,12 +681,69 @@
   $('clear').addEventListener('click', () => { $('q').value = ''; renderHome(); $('q').focus(); });
   $('avatar').addEventListener('click', () => show('profile'));
   let toastTimer;
-  $('bell').addEventListener('click', () => {
-    $('toast').textContent = `${next.id} is ${LABEL[next.status].toLowerCase()}.`;
+  function toast(msg) {
+    $('toast').textContent = msg;
     $('toast').hidden = false;
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => ($('toast').hidden = true), 2500);
+  }
+
+  // ---------- notifications ----------
+  const NOW = Date.now(), MIN = 6e4, HR = 36e5;
+  const SAMPLE_NOTIFS = [
+    { id: 'n1', at: NOW - 25 * MIN, title: 'Out for delivery', body: 'TAC-48213 from Mehta Textiles arrives today, 4:30 – 6:00 PM.', shipmentId: 'TAC-48213' },
+    { id: 'n2', at: NOW - 3 * HR, title: 'On the way', body: 'TAC-47155 from Kerala Spices Co. left Kochi by air.', shipmentId: 'TAC-47155' },
+    { id: 'n3', at: NOW - 50 * HR, title: 'Delivered', body: 'TAC-46022 from Patel Hardware was delivered. Tap to rate it.', shipmentId: 'TAC-46022' },
+    { id: 'n4', at: NOW - 74 * HR, title: 'Welcome to TAC', body: 'Track deliveries and book vehicles, all in one place.' },
+  ];
+  let readAt = Number(localStorage.getItem('tac_notif_read'));
+  if (!readAt) { readAt = NOW - 4 * HR; localStorage.setItem('tac_notif_read', readAt); }
+
+  // One booking history entry (written by the client or admin.html) -> notification.
+  function notifFrom(s, h, i) {
+    const n = { id: `${s.id}-${i}`, at: h.at, shipmentId: s.id }, t = h.text;
+    const vehicle = s.sender.replace(/ booking$/, '').toLowerCase();
+    if (t.startsWith('Booked')) return { ...n, title: 'Booking confirmed', body: `${s.id}: we're finding a driver for your ${vehicle}.` };
+    if (t.startsWith('Driver assigned')) return { ...n, title: 'Driver assigned', body: `${s.id}: ${t.replace('Driver assigned: ', '')} will pick up your goods.` };
+    if (t === 'Picked up') return { ...n, title: 'Picked up', body: `${s.id} was picked up from ${s.from}.` };
+    if (t === 'In transit') return { ...n, title: 'On the way', body: `${s.id} is on its way to ${s.to}.` };
+    if (t === 'Out for delivery') return { ...n, title: 'Out for delivery', body: `${s.id} is nearly at ${s.to}.` };
+    if (t === 'Delivered') return { ...n, title: 'Delivered', body: `${s.id} was delivered to ${s.to}. Tap to rate it.` };
+    if (t === 'Cancelled by you') return { ...n, title: 'Booking cancelled', body: `You cancelled ${s.id}.` };
+    if (t.startsWith('Cancelled')) return { ...n, title: 'Booking cancelled', body: `${s.id} was cancelled by TAC.` };
+    return null;
+  }
+  const notifications = () => [
+    ...SHIPMENTS.flatMap(s => (s.history || []).map((h, i) => notifFrom(s, h, i)).filter(Boolean)),
+    ...SAMPLE_NOTIFS,
+  ].sort((a, b) => b.at - a.at);
+  const timeAgo = t => { const m = Math.round((Date.now() - t) / MIN); return m < 1 ? 'Just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
+
+  function renderBadge() {
+    const n = notifications().filter(x => x.at > readAt).length;
+    $('bell-badge').hidden = !n;
+    $('bell-badge').textContent = n > 9 ? '9+' : n;
+    $('bell').setAttribute('aria-label', n ? `Notifications, ${n} new` : 'Notifications');
+  }
+  function renderNotifs() {
+    const list = notifications(), unread = list.filter(x => x.at > readAt).length;
+    $('notif-sub').textContent = unread ? `${unread} new` : "You're all caught up";
+    $('notif-read').hidden = !unread;
+    $('notif-list').innerHTML = list.map(n => {
+      const isNew = n.at > readAt;
+      const inner = `<span class="ndot"></span><div class="grow"><div class="nt"><strong>${esc(n.title)}</strong><time>${timeAgo(n.at)}</time></div><p>${esc(n.body)}</p></div>`;
+      return n.shipmentId
+        ? `<button class="notif ${isNew ? 'new' : ''}" data-open="${esc(n.shipmentId)}">${inner}</button>`
+        : `<div class="notif ${isNew ? 'new' : ''}">${inner}</div>`;
+    }).join('');
+  }
+  ON_ENTER.notifications = renderNotifs;
+  $('notif-read').addEventListener('click', () => {
+    readAt = Date.now();
+    localStorage.setItem('tac_notif_read', readAt);
+    renderNotifs(); renderBadge();
   });
+  renderBadge();
 
   // ---------- shipments ----------
   const FILTERS = { all: ['All', () => true], incoming: ['Incoming', isActive], delivered: ['Delivered', s => s.status === 'delivered'] };
@@ -527,7 +783,16 @@
       ['Delivered', mine ? s.to : `Your address, ${s.to}`],
     ];
     if (s.status === 'cancelled') events.splice(1, events.length - 1, ['Cancelled', 'This booking was cancelled']);
+    // Actions on the client's own bookings, and a rating once delivered.
+    const actions = mine ? `
+      <div class="tactions">
+        ${s.status === 'booked' ? `<button class="bbtn secondary danger" data-cancel="${esc(s.id)}">Cancel booking</button>` : ''}
+        <button class="bbtn secondary" data-again="${esc(s.id)}">Book again</button>
+      </div>
+      ${s.status === 'booked' ? '<p class="tnote">Free cancellation until the vehicle picks up your goods.</p>' : ''}` : '';
     out.innerHTML = `<section class="hero rise" style="--i:0">${heroHTML(s)}</section>
+      ${actions}
+      ${s.status === 'delivered' ? rateHTML(s) : ''}
       <h2 class="section">Journey</h2>
       ${events.map(([t, p], i) => `
         <div class="event ${i - 1 <= s.step ? 'done' : ''} ${i - 1 === s.step && isActive(s) ? 'current' : ''}">
@@ -538,6 +803,74 @@
   }
   $('track-form').addEventListener('submit', e => { e.preventDefault(); renderTrack($('track-id').value); });
   renderTrack('');
+
+  // ---------- manage bookings: cancel, rate, book again ----------
+  const STAR_LABEL = ['', 'Poor', 'Okay', 'Good', 'Great', 'Excellent'];
+  function rateHTML(s) {
+    if (s.rating) return `
+      <div class="rate"><strong>Your rating</strong>
+        <div class="rated" aria-label="${s.rating.stars} of 5 stars">${'★'.repeat(s.rating.stars)}<i>${'★'.repeat(5 - s.rating.stars)}</i></div>
+        ${s.rating.comment ? `<p class="comment">“${esc(s.rating.comment)}”</p>` : ''}
+        <p class="thanks">Thanks for the feedback!</p></div>`;
+    return `
+      <div class="rate" data-rating-for="${esc(s.id)}"><strong>Rate this delivery</strong>
+        <p class="rsub">${s.driver ? `How was ${esc(s.driver.name)}?` : 'How did it go?'}</p>
+        <div class="stars" role="radiogroup" aria-label="Rating">
+          ${[1, 2, 3, 4, 5].map(n => `<button type="button" role="radio" aria-checked="false" aria-label="${n} star${n > 1 ? 's' : ''}" data-star="${n}">★</button>`).join('')}
+          <span class="star-label"></span></div>
+        <textarea class="textarea" rows="2" placeholder="Anything to add? (optional)" aria-label="Comment"></textarea>
+        <button class="bbtn" data-rate="${esc(s.id)}">Submit rating</button></div>`;
+  }
+
+  // Re-read everything after a change (here, in admin.html, or in another tab).
+  function refreshAll() {
+    SHIPMENTS.splice(0, SHIPMENTS.length, ...loadShipments());
+    renderOverview(); renderHome($('q').value); renderShipments(); renderBadge();
+    if (current === 'notifications') renderNotifs();
+    const id = $('track-id').value.trim();
+    if (current === 'track' && id) renderTrack(id);
+  }
+  function updateBooking(id, change) {
+    writeJSON('tac_bookings', loadBookings().map(b => (b.id === id ? change(b) : b)));
+    refreshAll();
+  }
+
+  document.addEventListener('click', e => {
+    const cancel = e.target.closest('[data-cancel]');
+    if (cancel) {
+      const id = cancel.dataset.cancel;
+      if (!confirm(`Cancel ${id}? There is no charge before pickup.`)) return;
+      updateBooking(id, b => ({ ...b, status: 'cancelled', history: [...(b.history || []), { at: Date.now(), text: 'Cancelled by you' }] }));
+      return toast(`${id} cancelled`);
+    }
+    const again = e.target.closest('[data-again]');
+    if (again) return bookAgain(SHIPMENTS.find(s => s.id === again.dataset.again));
+
+    const star = e.target.closest('[data-star]');
+    if (star) {
+      const box = star.closest('.rate'), n = Number(star.dataset.star);
+      box.dataset.stars = n;
+      box.querySelectorAll('[data-star]').forEach(b => {
+        b.classList.toggle('on', Number(b.dataset.star) <= n);
+        b.setAttribute('aria-checked', Number(b.dataset.star) === n);
+      });
+      box.querySelector('.star-label').textContent = STAR_LABEL[n];
+      return;
+    }
+    const rate = e.target.closest('[data-rate]');
+    if (rate) {
+      const box = rate.closest('.rate'), id = rate.dataset.rate, stars = Number(box.dataset.stars || 0);
+      if (!stars) return toast('Choose 1 to 5 stars first');
+      const rating = { stars, comment: box.querySelector('textarea').value.trim() };
+      if (loadBookings().some(b => b.id === id)) {
+        updateBooking(id, b => ({ ...b, rating, history: [...(b.history || []), { at: Date.now(), text: `Rated ${stars} stars` }] }));
+      } else {
+        writeJSON('tac_ratings', { ...readJSON('tac_ratings', {}), [id]: rating });
+        refreshAll();
+      }
+      toast('Thanks for rating!');
+    }
+  });
 
   // ---------- book ----------
   // Sample rates until real pricing exists.
@@ -589,10 +922,37 @@
     document.querySelectorAll('#book-form .invalid').forEach(f => f.classList.remove('invalid'));
     document.querySelectorAll('#book-form .berr').forEach(e => (e.textContent = ''));
     renderVehicles();
+    renderAddrChips();
     $('book-form').hidden = false;
     $('book-done').hidden = true;
   }
-  resetBooking();
+
+  // Saved addresses as one-tap shortcuts under Pickup and Drop.
+  function renderAddrChips() {
+    document.querySelectorAll('.addr-chips').forEach(box => {
+      box.innerHTML = loadAddresses().map(a =>
+        `<button type="button" data-fill="${box.dataset.for}" data-line="${esc(a.line)}" aria-label="Use ${esc(a.label)}: ${esc(a.line)}">⌂ ${esc(a.label)}</button>`).join('');
+    });
+  }
+  document.addEventListener('click', e => {
+    const c = e.target.closest('[data-fill]');
+    if (c) { $(c.dataset.fill).value = c.dataset.line; bErr(c.dataset.fill === 'b-pickup' ? 'pickup' : 'drop', ''); }
+  });
+
+  // "Book again": open the Book tab pre-filled from an earlier booking.
+  function bookAgain(s) {
+    resetBooking();
+    $('b-pickup').value = s.from;
+    $('b-drop').value = s.to;
+    if (s.weightKg) $('b-weight').value = s.weightKg;
+    bk.goods = s.goods || '';
+    bk.vehicle = s.vehicleId || '';
+    pills($('b-goods'), GOODS, 'goods');
+    renderVehicles();
+    pushDepth = 0;
+    show('book');
+    toast('Details copied. Pick a new time and book.');
+  }
 
   const bErr = (key, msg) => {
     const f = document.querySelector(`[data-b="${key}"]`);
@@ -624,17 +984,18 @@
         sender: `${v.name} booking`, from: pickup, to: drop, mode: 'Road', status: 'booked',
         step: -1, progress: 0, eta: `${bk.day}, ${bk.slot}`, contents: `${bk.goods} · ${fmtKg(w)}`,
         // Extra details the admin panel (admin.html) uses.
-        client: name || 'Client', vehicleId: v.id, goods: bk.goods, weightKg: w,
+        client: profile.name || 'Client', vehicleId: v.id, goods: bk.goods, weightKg: w,
         payment: bk.pay, helper, createdAt: Date.now(),
+        instructions: localStorage.getItem('tac_instructions') || undefined,
         history: [{ at: Date.now(), text: 'Booked by client' }],
       };
-      SHIPMENTS.unshift(s);
-      localStorage.setItem('tac_bookings', JSON.stringify([s, ...loadBookings()]));
-      renderOverview(); renderHome($('q').value); renderShipments();
+      writeJSON('tac_bookings', [s, ...loadBookings()]);
+      refreshAll();
 
       const rows = [
         ['Booking ID', s.id], ['Vehicle', v.name], ['Pickup', s.from], ['Drop', s.to], ['When', s.eta],
         ['Goods', s.contents], ['Loading help', helper ? 'Yes' : 'No'], ['Payment', `${bk.pay} · after the trip`],
+        ...(s.instructions ? [['Instructions', s.instructions]] : []),
         ['Estimate', `${rs(v.base + (helper ? HELP_FEE : 0))} + ${rs(v.perKm)}/km`],
       ];
       $('book-done').innerHTML = `
@@ -653,29 +1014,188 @@
   });
 
   // ---------- profile ----------
-  document.querySelectorAll('.soon').forEach(b => b.addEventListener('click', () => {
-    $('toast').textContent = `${b.firstChild.textContent.trim()}: coming soon.`;
-    $('toast').hidden = false;
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => ($('toast').hidden = true), 2000);
-  }));
+  const isEmail = v => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
+  const isPhone = v => /^\+?[\d\s-]{10,15}$/.test(v.trim());
+  const fieldErr = (attr, key, msg) => {
+    const f = document.querySelector(`[${attr}="${key}"]`);
+    f.classList.toggle('invalid', !!msg);
+    f.querySelector('.berr').textContent = msg;
+  };
+  // Generic single-choice pills: options -> buttons, current value, onChange.
+  function choicePills(el, options, value, onChange) {
+    el.innerHTML = options.map(o => `<button type="button" role="radio" aria-checked="${o === value}" data-v="${esc(o)}">${esc(o)}</button>`).join('');
+    el.onclick = e => { const b = e.target.closest('[data-v]'); if (b) { onChange(b.dataset.v); choicePills(el, options, b.dataset.v, onChange); } };
+  }
+
+  // Profile hub
+  ON_ENTER.profile = () => {
+    renderUser();
+    const list = loadAddresses(), def = list.find(a => a.isDefault);
+    $('p-addr-sum').textContent = def ? `${def.label}${list.length > 1 ? ` + ${list.length - 1}` : ''}` : 'Add one';
+    $('p-instr-sum').textContent = localStorage.getItem('tac_instructions') ? 'Set' : 'None';
+  };
+
+  // Edit profile
+  ON_ENTER['profile-edit'] = () => {
+    $('e-name').value = profile.name; $('e-phone').value = profile.phone; $('e-email').value = profile.email;
+    ['name', 'phone', 'email'].forEach(k => fieldErr('data-e', k, ''));
+  };
+  $('edit-form').addEventListener('submit', e => {
+    e.preventDefault();
+    const n = $('e-name').value.trim(), p = $('e-phone').value.trim(), m = $('e-email').value.trim();
+    const errs = {
+      name: n.length < 2 ? 'Enter your full name' : '',
+      phone: p && !isPhone(p) ? 'Enter a valid phone number' : '',
+      email: m && !isEmail(m) ? 'Enter a valid email' : '',
+    };
+    Object.entries(errs).forEach(([k, v]) => fieldErr('data-e', k, v));
+    if (Object.values(errs).some(Boolean)) return;
+    profile = { ...profile, name: n, phone: p, email: m };
+    writeJSON('tac_profile', profile);
+    renderUser();
+    toast('Profile saved');
+    up('profile');
+  });
+
+  // Saved addresses
+  const SAMPLE_ADDRESSES = [
+    { id: 'a1', label: 'Shop', line: '12, Textile Market, Ring Road, Surat', isDefault: true },
+    { id: 'a2', label: 'Warehouse', line: 'Plot 45, Sachin GIDC, Surat', isDefault: false },
+  ];
+  function loadAddresses() { return readJSON('tac_addresses', SAMPLE_ADDRESSES); }
+  function saveAddresses(list) {
+    // Always keep exactly one default.
+    if (list.length && !list.some(a => a.isDefault)) list = list.map((a, i) => ({ ...a, isDefault: i === 0 }));
+    writeJSON('tac_addresses', list);
+    renderAddrChips();
+  }
+  let editingAddr = null;
+  ON_ENTER['profile-addresses'] = () => {
+    const list = loadAddresses();
+    $('addr-list').innerHTML = list.length ? list.map(a => `
+      <div class="addr ${a.isDefault ? 'default' : ''}" role="button" tabindex="0" data-addr="${esc(a.id)}">
+        <div class="grow"><strong>${esc(a.label)}</strong>${a.isDefault ? '<span class="tag">Default</span>' : ''}
+          <p>${esc(a.line)}</p>
+          ${a.isDefault ? '' : `<button type="button" class="make-default" data-default="${esc(a.id)}">Make default</button>`}</div>
+        <span class="chev">›</span>
+      </div>`).join('') : '<p class="empty">No saved addresses yet.</p>';
+  };
+  $('addr-list').addEventListener('click', e => {
+    const d = e.target.closest('[data-default]');
+    if (d) {
+      saveAddresses(loadAddresses().map(a => ({ ...a, isDefault: a.id === d.dataset.default })));
+      return ON_ENTER['profile-addresses']();
+    }
+    const card = e.target.closest('[data-addr]');
+    if (card) { editingAddr = loadAddresses().find(a => a.id === card.dataset.addr); push('profile-address'); }
+  });
+  $('addr-list').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.addr) e.target.click(); });
+  $('addr-add').addEventListener('click', () => { editingAddr = null; push('profile-address'); });
+
+  const ADDR_LABELS = ['Home', 'Shop', 'Warehouse', 'Office', 'Other'];
+  let addrLabel = 'Home';
+  ON_ENTER['profile-address'] = () => {
+    const a = editingAddr;
+    $('addr-title').textContent = a ? 'Edit address' : 'Add address';
+    addrLabel = a?.label || 'Home';
+    choicePills($('addr-labels'), ADDR_LABELS, addrLabel, v => (addrLabel = v));
+    $('addr-line').value = a?.line || '';
+    $('addr-default').checked = a ? a.isDefault : loadAddresses().length === 0;
+    $('addr-delete').hidden = !a;
+    fieldErr('data-a', 'line', '');
+  };
+  $('addr-form').addEventListener('submit', e => {
+    e.preventDefault();
+    const line = $('addr-line').value.trim();
+    if (line.length < 8) return fieldErr('data-a', 'line', 'Enter the full address, with area and city');
+    const isDefault = $('addr-default').checked;
+    const item = { id: editingAddr?.id || 'a' + Date.now(), label: addrLabel, line, isDefault };
+    let list = loadAddresses();
+    list = list.some(a => a.id === item.id) ? list.map(a => (a.id === item.id ? item : a)) : [...list, item];
+    if (isDefault) list = list.map(a => ({ ...a, isDefault: a.id === item.id }));
+    saveAddresses(list);
+    toast('Address saved');
+    up('profile-addresses');
+  });
+  $('addr-delete').addEventListener('click', () => {
+    if (!editingAddr || !confirm('Delete this address?')) return;
+    saveAddresses(loadAddresses().filter(a => a.id !== editingAddr.id));
+    toast('Address deleted');
+    up('profile-addresses');
+  });
+
+  // Delivery instructions
+  const QUICK = ['Call before arriving', 'Leave with security', 'Deliver after 10 AM', 'Gate pass needed', 'Use the back entrance'];
+  $('instr-quick').innerHTML = QUICK.map(q => `<button type="button" data-q="${esc(q)}">+ ${esc(q)}</button>`).join('');
+  const instrCount = () => ($('instr-count').textContent = `${$('instr-text').value.length}/300`);
+  $('instr-quick').addEventListener('click', e => {
+    const b = e.target.closest('[data-q]');
+    if (!b) return;
+    const t = $('instr-text').value.trim(), q = b.dataset.q;
+    if (!t.includes(q)) $('instr-text').value = t ? `${t.replace(/[.,]$/, '')}. ${q}` : q;
+    instrCount();
+  });
+  $('instr-text').addEventListener('input', instrCount);
+  ON_ENTER['profile-instructions'] = () => { $('instr-text').value = localStorage.getItem('tac_instructions') || ''; instrCount(); };
+  $('instr-save').addEventListener('click', () => {
+    const t = $('instr-text').value.trim();
+    t ? localStorage.setItem('tac_instructions', t) : localStorage.removeItem('tac_instructions');
+    toast(t ? 'Instructions saved' : 'Instructions cleared');
+    up('profile');
+  });
+  $('instr-clear').addEventListener('click', () => { $('instr-text').value = ''; instrCount(); });
+
+  // Help & support
+  const FAQ = [
+    ['How do I book a vehicle?', 'Tap the orange + Book button, enter pickup and drop, choose a time, your goods and a vehicle, then tap Book vehicle.'],
+    ['Can I cancel a booking?', 'Yes. Open the booking in Track and tap Cancel booking. Cancelling is free until the vehicle picks up your goods.'],
+    ['How is the fare worked out?', 'Each vehicle has a fixed charge plus a per-km rate. The final fare uses the actual distance of the trip. Loading help is ₹300 extra.'],
+    ['When do I pay?', 'After the trip, by cash, UPI or card, whichever you chose when booking.'],
+    ["How do I contact my driver?", "Once a driver is assigned, their name, vehicle number and phone appear on the booking's Track screen."],
+  ];
+  $('faq').innerHTML = FAQ.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('');
+  const TOPICS = ['Booking', 'Payment', 'Delivery issue', 'Other'];
+  let helpTopic = 'Booking', helpShip = 'None';
+  function renderTickets() {
+    const t = readJSON('tac_tickets', []);
+    $('tickets').innerHTML = t.length ? `<p class="group">Your requests</p><div class="box">${t.map(x => `
+      <div class="ticket"><strong>#${esc(x.id)} · ${esc(x.topic)}${x.shipmentId ? ' · ' + esc(x.shipmentId) : ''}</strong>
+        <p>${esc(x.message)}</p><small>Open · we'll reply soon</small></div>`).join('')}</div>` : '';
+  }
+  ON_ENTER['profile-help'] = () => {
+    choicePills($('help-topics'), TOPICS, helpTopic, v => (helpTopic = v));
+    choicePills($('help-ships'), ['None', ...SHIPMENTS.slice(0, 5).map(s => s.id)], helpShip, v => (helpShip = v));
+    renderTickets();
+  };
+  $('help-form').addEventListener('submit', e => {
+    e.preventDefault();
+    const msg = $('help-msg').value.trim();
+    if (msg.length < 10) return fieldErr('data-h', 'msg', 'Tell us a little more (at least 10 characters)');
+    fieldErr('data-h', 'msg', '');
+    const ticket = { id: 'S' + Math.floor(1000 + Math.random() * 9000), topic: helpTopic, shipmentId: helpShip === 'None' ? '' : helpShip, message: msg, at: Date.now() };
+    writeJSON('tac_tickets', [ticket, ...readJSON('tac_tickets', [])]);
+    $('help-msg').value = '';
+    $('help-sent').textContent = `Thanks! Request #${ticket.id} received. We usually reply within a few hours.`;
+    $('help-sent').hidden = false;
+    renderTickets();
+  });
+
   $('logout').addEventListener('click', () => {
     if (!confirm('Log out?')) return;
     localStorage.removeItem('tac_user');
+    localStorage.removeItem('tac_profile');
     location.replace('index.html');
   });
 
-  // Open the tab in the URL (e.g. dashboard.html#track), else Home.
-  show(TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'home');
+  // ---------- start ----------
+  resetBooking();
+  // Open the page in the URL (e.g. dashboard.html#track or #profile-help), else Home.
+  show(location.hash.slice(1) || 'home');
 
   // Live updates: when the admin panel (another tab of this browser) assigns a
   // driver or changes a status, refresh what the client sees.
   window.addEventListener('storage', e => {
-    if (e.key !== 'tac_bookings') return;
-    SHIPMENTS.splice(0, SHIPMENTS.length, ...loadBookings(), ...SAMPLE);
-    renderOverview(); renderHome($('q').value); renderShipments();
-    const id = $('track-id').value.trim();
-    if (current === 'track' && id) renderTrack(id);
+    if (e.key === 'tac_bookings') refreshAll();
   });
 </script>
 </body>

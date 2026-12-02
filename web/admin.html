@@ -503,6 +503,8 @@ function openDrawer(id) {
         <dt>Loading help</dt><dd>${b.helper ? 'Yes (+₹300)' : 'No'}</dd>
         <dt>Payment</dt><dd>${esc(b.payment || 'Cash')} · after the trip</dd>
         <dt>Estimate</dt><dd>${rs(estimate(b))} + ${rs(v?.perKm || 0)}/km</dd>
+        ${b.instructions ? `<dt>Instructions</dt><dd>${esc(b.instructions)}</dd>` : ''}
+        ${b.rating ? `<dt>Rating</dt><dd>${'★'.repeat(b.rating.stars)}${b.rating.comment ? ' · “' + esc(b.rating.comment) + '”' : ''}</dd>` : ''}
       </dl>
 
       <h3>Driver</h3>

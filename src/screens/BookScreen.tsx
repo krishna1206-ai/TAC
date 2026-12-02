@@ -12,7 +12,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Field, PrimaryButton, Rise } from '../components/Form';
 import { Shipment } from '../data/shipments';
-import { useShipments } from '../data/store';
+import { useStore } from '../data/store';
 import {
   bookingDays,
   formatKg,
@@ -28,10 +28,41 @@ import { COLORS } from '../theme';
 
 type Errors = Partial<Record<'pickup' | 'drop' | 'vehicle' | 'goods' | 'weight', string>>;
 
+export type BookingPrefill = {
+  pickup?: string;
+  drop?: string;
+  vehicleId?: string;
+  goods?: string;
+  weightKg?: number;
+};
+
 type Props = {
   /** Show the new booking on the Track tab. */
   onTrack: (id: string) => void;
+  /** Values to start the form with ("Book again"). */
+  prefill?: BookingPrefill;
 };
+
+/** Saved addresses as one-tap shortcuts under an address field. */
+function AddressChips({ onPick }: { onPick: (line: string) => void }) {
+  const { addresses } = useStore();
+  if (!addresses.length) return null;
+  return (
+    <View style={styles.chipsRow}>
+      {addresses.map(a => (
+        <Pressable
+          key={a.id}
+          onPress={() => onPick(a.line)}
+          accessibilityRole="button"
+          accessibilityLabel={`Use ${a.label}: ${a.line}`}
+          style={styles.addrChip}
+        >
+          <Text style={styles.addrChipText}>⌂ {a.label}</Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
 
 /** Row of selectable pills. */
 function Pills<T extends string>({
@@ -103,18 +134,18 @@ function VehicleCard({
   );
 }
 
-export default function BookScreen({ onTrack }: Props) {
+export default function BookScreen({ onTrack, prefill }: Props) {
   const insets = useSafeAreaInsets();
-  const { addShipment } = useShipments();
+  const { addShipment, instructions } = useStore();
   const days = useMemo(() => bookingDays(), []);
 
-  const [pickup, setPickup] = useState('');
-  const [drop, setDrop] = useState('');
+  const [pickup, setPickup] = useState(prefill?.pickup ?? '');
+  const [drop, setDrop] = useState(prefill?.drop ?? '');
   const [day, setDay] = useState(days[0].label);
   const [slot, setSlot] = useState(SLOTS[1]);
-  const [vehicleId, setVehicleId] = useState('');
-  const [goods, setGoods] = useState('');
-  const [weight, setWeight] = useState('');
+  const [vehicleId, setVehicleId] = useState(prefill?.vehicleId ?? '');
+  const [goods, setGoods] = useState(prefill?.goods ?? '');
+  const [weight, setWeight] = useState(prefill?.weightKg ? String(prefill.weightKg) : '');
   const [helper, setHelper] = useState(false);
   const [payment, setPayment] = useState(PAYMENTS[0]);
   const [errors, setErrors] = useState<Errors>({});
@@ -163,6 +194,13 @@ export default function BookScreen({ onTrack }: Props) {
         progress: 0,
         eta: `${day === 'Today' || day === 'Tomorrow' ? day : date}, ${slot}`,
         contents: `${goods} · ${formatKg(kg)}`,
+        vehicleId: vehicle.id,
+        goods,
+        weightKg: kg,
+        helper,
+        payment,
+        instructions: instructions.trim() || undefined,
+        history: [{ at: Date.now(), text: 'Booked by client' }],
       };
       addShipment(s);
       setLoading(false);
@@ -198,6 +236,7 @@ export default function BookScreen({ onTrack }: Props) {
                 ['Goods', booked.contents],
                 ['Loading help', helper ? 'Yes' : 'No'],
                 ['Payment', `${payment} · after the trip`],
+                ...(booked.instructions ? [['Instructions', booked.instructions] as const] : []),
                 ['Estimate', `${rupees(estimate)} + ${rupees(vehicle.perKm)}/km`],
               ] as const
             ).map(([k, v]) => (
@@ -242,6 +281,7 @@ export default function BookScreen({ onTrack }: Props) {
             error={errors.pickup}
             autoCapitalize="words"
           />
+          <AddressChips onPick={setPickup} />
           <Field
             label="Drop address"
             placeholder="e.g. GIDC, Ankleshwar"
@@ -250,6 +290,7 @@ export default function BookScreen({ onTrack }: Props) {
             error={errors.drop}
             autoCapitalize="words"
           />
+          <AddressChips onPick={setDrop} />
         </Rise>
 
         <Rise index={2}>
@@ -335,6 +376,17 @@ const styles = StyleSheet.create({
   error: { color: COLORS.error, fontSize: 12, marginTop: 6 },
   note: { color: COLORS.subtle, fontSize: 12, marginTop: 8, marginBottom: 4 },
 
+  chipsRow: { flexDirection: 'row', flexWrap: 'wrap', marginTop: -6, marginBottom: 14 },
+  addrChip: {
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: COLORS.ring,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    marginRight: 6,
+    marginBottom: 6,
+  },
+  addrChipText: { color: COLORS.muted, fontSize: 12, fontWeight: '700' },
   pills: { flexDirection: 'row', flexWrap: 'wrap', marginBottom: -8 },
   pill: {
     height: 38,

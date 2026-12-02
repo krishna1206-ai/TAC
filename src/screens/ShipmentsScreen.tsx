@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Rise } from '../components/Form';
+import { isActive } from '../data/shipments';
 import { useShipments } from '../data/store';
 import { COLORS } from '../theme';
 import { ShipmentRow } from './DashboardScreen';
@@ -21,7 +22,7 @@ export default function ShipmentsScreen({ onOpen }: { onOpen: (id: string) => vo
 
   const match = (f: Filter) =>
     shipments.filter(s =>
-      f === 'all' ? true : f === 'delivered' ? s.status === 'delivered' : s.status !== 'delivered',
+      f === 'all' ? true : f === 'delivered' ? s.status === 'delivered' : isActive(s),
     );
   const list = match(filter);
 

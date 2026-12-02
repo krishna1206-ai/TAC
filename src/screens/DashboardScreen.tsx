@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Alert,
   Animated,
   Easing,
   Pressable,
@@ -13,7 +12,8 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Rise } from '../components/Form';
 import { Shipment, Status, STATUS_LABEL, STEPS } from '../data/shipments';
-import { featured, useShipments } from '../data/store';
+import { isActive } from '../data/shipments';
+import { featured, useStore } from '../data/store';
 import { COLORS } from '../theme';
 
 const BLUE = '#5B8CFF';
@@ -22,13 +22,14 @@ export const STATUS_COLOR: Record<Status, string> = {
   out: COLORS.orange,
   transit: BLUE,
   delivered: COLORS.success,
+  cancelled: '#8A93A8',
 };
 
 type Props = {
-  name: string;
   onOpenProfile: () => void;
   onOpenShipment: (id: string) => void;
   onBook: () => void;
+  onOpenNotifications: () => void;
 };
 
 function greeting() {
@@ -101,7 +102,7 @@ export function NextDelivery({ s, label = 'Arriving' }: { s: Shipment; label?: s
   return (
     <View style={styles.hero}>
       <View style={styles.heroTop}>
-        {s.status === 'delivered' || s.status === 'booked' ? (
+        {s.status === 'delivered' || s.status === 'booked' || s.status === 'cancelled' ? (
           <Chip status={s.status} />
         ) : (
           <View style={styles.liveRow}>
@@ -113,12 +114,21 @@ export function NextDelivery({ s, label = 'Arriving' }: { s: Shipment; label?: s
       </View>
 
       <Text style={styles.heroLabel}>
-        {s.status === 'delivered' ? 'Status' : s.status === 'booked' ? 'Pickup' : label}
+        {s.status === 'delivered' || s.status === 'cancelled'
+          ? 'Status'
+          : s.status === 'booked'
+          ? 'Pickup'
+          : label}
       </Text>
-      <Text style={styles.heroEta}>{s.eta}</Text>
+      <Text style={styles.heroEta}>{s.status === 'cancelled' ? 'Cancelled' : s.eta}</Text>
       <Text style={styles.heroSender}>
-        {s.status === 'booked' ? `${s.sender} · ${s.contents}` : `From ${s.sender} · ${s.mode}`}
+        {s.vehicleId ? `${s.sender} · ${s.contents}` : `From ${s.sender} · ${s.mode}`}
       </Text>
+      {s.driver && (
+        <Text style={styles.heroSender}>
+          Driver: <Text style={styles.heroDriver}>{s.driver.name}</Text> · {s.driver.plate} · {s.driver.phone}
+        </Text>
+      )}
 
       {/* route bar */}
       <View style={styles.routeRow}>
@@ -197,14 +207,20 @@ export function ShipmentRow({ s, onPress }: { s: Shipment; onPress?: () => void 
   );
 }
 
-export default function DashboardScreen({ name, onOpenProfile, onOpenShipment, onBook }: Props) {
+export default function DashboardScreen({
+  onOpenProfile,
+  onOpenShipment,
+  onBook,
+  onOpenNotifications,
+}: Props) {
   const insets = useSafeAreaInsets();
   const [query, setQuery] = useState('');
 
-  const { shipments } = useShipments();
+  const { shipments, profile, unread } = useStore();
+  const name = profile.name;
   const next = featured(shipments);
   const counts = {
-    incoming: shipments.filter(s => s.status !== 'delivered').length,
+    incoming: shipments.filter(isActive).length,
     out: shipments.filter(s => s.status === 'out').length,
     delivered: shipments.filter(s => s.status === 'delivered').length,
   };
@@ -243,13 +259,17 @@ export default function DashboardScreen({ name, onOpenProfile, onOpenShipment, o
               )}
             </View>
             <Pressable
-              onPress={() => Alert.alert('Notifications', 'TAC-48213 is out for delivery.')}
+              onPress={onOpenNotifications}
               accessibilityRole="button"
-              accessibilityLabel="Notifications, 1 new"
+              accessibilityLabel={unread ? `Notifications, ${unread} new` : 'Notifications'}
               style={styles.iconBtn}
             >
               <Text style={styles.bell}>🔔</Text>
-              <View style={styles.badge} />
+              {unread > 0 && (
+                <View style={styles.badge}>
+                  <Text style={styles.badgeText}>{unread > 9 ? '9+' : unread}</Text>
+                </View>
+              )}
             </Pressable>
             <Pressable
               onPress={onOpenProfile}
@@ -365,15 +385,19 @@ const styles = StyleSheet.create({
   bell: { fontSize: 18 },
   badge: {
     position: 'absolute',
-    top: 10,
-    right: 11,
-    width: 8,
-    height: 8,
-    borderRadius: 4,
+    top: 4,
+    right: 4,
+    minWidth: 18,
+    height: 18,
+    paddingHorizontal: 4,
+    borderRadius: 9,
     backgroundColor: COLORS.orange,
-    borderWidth: 1.5,
+    borderWidth: 2,
     borderColor: COLORS.bg,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
+  badgeText: { color: COLORS.bg, fontSize: 9, fontWeight: '800' },
   avatar: {
     width: 44,
     height: 44,
@@ -418,6 +442,7 @@ const styles = StyleSheet.create({
   heroLabel: { color: COLORS.muted, fontSize: 13, marginTop: 16 },
   heroEta: { color: COLORS.white, fontSize: 22, fontWeight: '800', letterSpacing: -0.4, marginTop: 2 },
   heroSender: { color: COLORS.muted, fontSize: 14, marginTop: 4 },
+  heroDriver: { color: COLORS.white, fontWeight: '700' },
 
   routeRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 20, marginBottom: 10 },
   city: { color: COLORS.white, fontSize: 13, fontWeight: '700' },

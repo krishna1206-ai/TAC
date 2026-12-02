@@ -1,7 +1,11 @@
 // Sample data until there is a backend. Replace with an API call later.
 
-export type Status = 'booked' | 'out' | 'transit' | 'delivered';
+export type Status = 'booked' | 'out' | 'transit' | 'delivered' | 'cancelled';
 export type Mode = 'Road' | 'Rail' | 'Air';
+
+export type HistoryItem = { at: number; text: string };
+
+export const isActive = (s: { status: Status }) => s.status !== 'delivered' && s.status !== 'cancelled';
 
 export type Shipment = {
   id: string;
@@ -16,6 +20,19 @@ export type Shipment = {
   progress: number;
   eta: string;
   contents: string;
+
+  // Only on vehicles the client booked:
+  vehicleId?: string;
+  goods?: string;
+  weightKg?: number;
+  helper?: boolean;
+  payment?: string;
+  instructions?: string;
+  history?: HistoryItem[];
+  driver?: { name: string; plate: string; phone: string };
+
+  /** Client's rating after delivery. */
+  rating?: { stars: number; comment: string };
 };
 
 export const STEPS = ['Picked up', 'In transit', 'Out for delivery', 'Delivered'];
@@ -25,6 +42,7 @@ export const STATUS_LABEL: Record<Status, string> = {
   out: 'Out for delivery',
   transit: 'In transit',
   delivered: 'Delivered',
+  cancelled: 'Cancelled',
 };
 
 export const SHIPMENTS: Shipment[] = [
