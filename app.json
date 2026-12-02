@@ -1,4 +1,12 @@
 {
   "name": "TAC",
-  "displayName": "TAC"
+  "displayName": "TAC",
+  "expo": {
+    "name": "TAC",
+    "slug": "tac",
+    "version": "0.0.1",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#0D1220"
+  }
 }
