@@ -149,6 +149,16 @@
   .drv dt { color:var(--subtle); }
   .drv dd { text-align:right; font-weight:600; }
 
+  .drv-actions { display:flex; gap:8px; margin-top:14px; padding-top:14px; border-top:1px solid var(--ring); }
+  .drv-actions .btn { flex:1; height:36px; font-size:13px; }
+  .dfield { margin-top:14px; }
+  .dfield label { display:block; color:var(--muted); font-size:13px; font-weight:600; margin-bottom:6px; }
+  .dfield input, .dfield select { width:100%; height:44px; border-radius:12px; border:1px solid var(--ring); background:var(--field); padding:0 12px; outline:0; }
+  .dfield input:focus, .dfield select:focus { border-color:var(--orange); }
+  .dfield.invalid input, .dfield.invalid select { border-color:var(--error); }
+  .dfield select:disabled { opacity:.6; }
+  .derr { color:var(--error); font-size:12px; margin-top:4px; }
+  .derr:empty { display:none; }
   .toast { position:fixed; right:24px; bottom:24px; z-index:20; background:var(--panel); border:1px solid var(--ring); border-left:3px solid var(--orange);
            border-radius:12px; padding:12px 16px; box-shadow:0 12px 30px rgba(0,0,0,.4); animation:slideup .25s var(--ease); max-width:360px; }
   @keyframes slideup { from { transform:translateY(12px); opacity:0 } }
@@ -256,7 +266,13 @@
     </section>
 
     <section data-page="drivers" hidden>
+      <div class="toolbar">
+        <span class="muted" id="drv-count"></span>
+        <label class="search"><span class="subtle">⌕</span><input id="drv-q" placeholder="Search name, number, phone" aria-label="Search drivers"></label>
+        <button class="btn primary" id="drv-add">+ Add driver</button>
+      </div>
       <div class="drivers" id="drivers"></div>
+      <p class="empty" id="drivers-empty" hidden></p>
     </section>
   </main>
 </div>
@@ -280,8 +296,10 @@ const VEHICLES = {
 };
 const vehicleIdByName = Object.fromEntries(Object.entries(VEHICLES).map(([id, v]) => [v.name, id]));
 
-// Sample drivers (fictional).
-const DRIVERS = [
+// Drivers are managed on the Drivers page and kept in localStorage (tac_drivers).
+// Starts with these sample (fictional) drivers. Removed drivers stay in the list
+// with removed: true, so past bookings can still show who drove them.
+const SAMPLE_DRIVERS = [
   { id: 'd1', name: 'Ramesh Patel', vehicle: 'mini', plate: 'GJ 05 AB 1234', phone: '+91 90000 00001', trips: 412 },
   { id: 'd2', name: 'Vijay Rathod', vehicle: 'mini', plate: 'GJ 05 LM 4321', phone: '+91 90000 00002', trips: 268 },
   { id: 'd3', name: 'Suresh Yadav', vehicle: 'pickup', plate: 'GJ 05 CD 5678', phone: '+91 90000 00003', trips: 331 },
@@ -289,7 +307,18 @@ const DRIVERS = [
   { id: 'd5', name: 'Harpreet Singh', vehicle: 'truck19', plate: 'GJ 16 GH 1357', phone: '+91 90000 00005', trips: 145 },
   { id: 'd6', name: 'Manoj Kumar', vehicle: 'container32', plate: 'GJ 06 JK 9090', phone: '+91 90000 00006', trips: 98 },
 ];
+function loadDrivers() {
+  try {
+    const list = JSON.parse(localStorage.getItem('tac_drivers'));
+    if (Array.isArray(list)) return list;
+  } catch {}
+  return SAMPLE_DRIVERS.map(d => ({ ...d }));
+}
+let DRIVERS = loadDrivers();
+const saveDrivers = () => localStorage.setItem('tac_drivers', JSON.stringify(DRIVERS));
 const driverById = id => DRIVERS.find(d => d.id === id);
+const activeDrivers = () => DRIVERS.filter(d => !d.removed);
+const driverInitials = name => name.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('');
 
 const now = Date.now(), H = 3600e3;
 const SAMPLE_BOOKINGS = [
@@ -500,11 +529,11 @@ function renderOverview() {
       <button class="btn primary" data-open="${esc(b.id)}">Assign</button>
     </div>`).join('') : '<p class="empty">All bookings have a driver. 🎉</p>';
 
-  $('avail').innerHTML = DRIVERS.map(d => {
+  $('avail').innerHTML = activeDrivers().map(d => {
     const trip = BOOKINGS.find(b => b.driverId === d.id && isActive(b));
     return `<div class="avail"><span class="dot" style="background:${trip ? 'var(--amber)' : 'var(--success)'}"></span>
       <div><strong>${esc(d.name)}</strong><br><span>${esc(VEHICLES[d.vehicle].name)} · ${trip ? 'On trip ' + esc(trip.id) : 'Available'}</span></div></div>`;
-  }).join('');
+  }).join('') || '<p class="empty">No drivers yet. <a href="#drivers" style="color:var(--orange)">Add one</a>.</p>';
 
   const n = newOnes.length;
   $('new-count').hidden = !n;
@@ -542,19 +571,120 @@ $('filters').addEventListener('click', e => { const b = e.target.closest('[data-
 $('q').addEventListener('input', () => renderBookings());
 
 /* ---------------- drivers ---------------- */
+const currentTrip = d => BOOKINGS.find(b => b.driverId === d.id && isActive(b));
 function renderDrivers() {
-  $('drivers').innerHTML = DRIVERS.map(d => {
-    const trip = BOOKINGS.find(b => b.driverId === d.id && isActive(b));
+  const q = $('drv-q').value.trim().toLowerCase();
+  const all = activeDrivers();
+  const list = all.filter(d => !q || [d.name, d.plate, d.phone, VEHICLES[d.vehicle].name].some(v => v.toLowerCase().includes(q)));
+  $('drv-count').textContent = `${all.length} driver${all.length === 1 ? '' : 's'} · ${all.filter(d => !currentTrip(d)).length} available`;
+  $('drivers').innerHTML = list.map(d => {
+    const trip = currentTrip(d);
     const done = BOOKINGS.filter(b => b.driverId === d.id && b.status === 'delivered').length;
     return `<div class="drv">
-      <header><span class="avatar">${esc(d.name.split(' ').map(w => w[0]).join(''))}</span>
+      <header><span class="avatar">${esc(driverInitials(d.name))}</span>
         <div><strong>${esc(d.name)}</strong><br><span>${esc(VEHICLES[d.vehicle].name)}</span></div>
         <span class="pill" style="color:${trip ? 'var(--amber)' : 'var(--success)'};border-color:currentColor">${trip ? 'On trip' : 'Available'}</span></header>
       <dl><dt>Vehicle no.</dt><dd>${esc(d.plate)}</dd><dt>Phone</dt><dd>${esc(d.phone)}</dd>
         <dt>Current trip</dt><dd>${trip ? `<a href="#bookings" data-open="${esc(trip.id)}" style="color:var(--orange)">${esc(trip.id)}</a>` : '—'}</dd>
-        <dt>Trips</dt><dd>${d.trips + done}</dd></dl>
+        <dt>Trips</dt><dd>${(d.trips || 0) + done}</dd></dl>
+      <div class="drv-actions">
+        <button class="btn" data-drv-edit="${esc(d.id)}">Edit</button>
+        <button class="btn danger" data-drv-remove="${esc(d.id)}">Remove</button>
+      </div>
     </div>`;
   }).join('');
+  $('drivers-empty').hidden = list.length > 0;
+  $('drivers-empty').textContent = all.length ? 'No drivers match your search.' : 'No drivers yet. Add your first driver.';
+}
+$('drv-q').addEventListener('input', renderDrivers);
+$('drv-add').addEventListener('click', () => openDriverForm());
+$('drivers').addEventListener('click', e => {
+  const ed = e.target.closest('[data-drv-edit]');
+  if (ed) return openDriverForm(ed.dataset.drvEdit);
+  const rm = e.target.closest('[data-drv-remove]');
+  if (rm) removeDriver(rm.dataset.drvRemove);
+});
+
+function removeDriver(id) {
+  const d = driverById(id);
+  if (!d) return;
+  const trip = currentTrip(d);
+  if (trip) return toast(`${d.name} is on ${trip.id}. Assign another driver or finish the trip first.`);
+  if (!confirm(`Remove ${d.name} (${d.plate})? They won't be offered for new bookings. Past bookings keep their name.`)) return;
+  d.removed = true;
+  d.removedAt = Date.now();
+  saveDrivers();
+  renderAll();
+  toast(`${d.name} removed`);
+}
+
+/* Add / edit driver form (opens in the side panel). */
+const normPlate = s => s.toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
+function openDriverForm(id) {
+  const d = id ? driverById(id) : null;
+  const trip = d && currentTrip(d);
+  openId = null;
+  $('drawer-root').innerHTML = `
+    <div class="scrim" data-close></div>
+    <div class="drawer" role="dialog" aria-modal="true" aria-labelledby="df-title">
+      <header><h2 id="df-title">${d ? 'Edit driver' : 'Add driver'}</h2><button class="x" data-close aria-label="Close">✕</button></header>
+      <p class="muted">${d ? esc(d.name) : 'They will be offered for bookings that need their vehicle type.'}</p>
+      <form id="driver-form" novalidate>
+        <div class="dfield"><label for="df-name">Full name</label>
+          <input id="df-name" autocomplete="off" maxlength="60" value="${esc(d?.name || '')}"><p class="derr" data-err="name"></p></div>
+        <div class="dfield"><label for="df-phone">Phone</label>
+          <input id="df-phone" type="tel" autocomplete="off" maxlength="20" placeholder="+91 98765 43210" value="${esc(d?.phone || '')}"><p class="derr" data-err="phone"></p></div>
+        <div class="dfield"><label for="df-vehicle">Vehicle type</label>
+          <select id="df-vehicle" ${trip ? 'disabled' : ''}>
+            <option value="">Choose…</option>
+            ${Object.entries(VEHICLES).map(([k, v]) => `<option value="${k}" ${d?.vehicle === k ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}
+          </select>
+          <p class="derr" data-err="vehicle"></p>
+          ${trip ? `<p class="hint">Can't change while on ${esc(trip.id)}.</p>` : ''}</div>
+        <div class="dfield"><label for="df-plate">Vehicle number</label>
+          <input id="df-plate" autocomplete="off" maxlength="16" placeholder="GJ 05 AB 1234" value="${esc(d?.plate || '')}" style="text-transform:uppercase"><p class="derr" data-err="plate"></p></div>
+        <div class="actions" style="margin-top:20px">
+          <button class="btn primary" type="submit">${d ? 'Save changes' : 'Add driver'}</button>
+          <button class="btn" type="button" data-close>Cancel</button>
+        </div>
+      </form>
+    </div>`;
+
+  $('driver-form').addEventListener('submit', e => {
+    e.preventDefault();
+    const name = $('df-name').value.trim().replace(/\s+/g, ' ');
+    const phone = $('df-phone').value.trim();
+    const vehicle = trip ? d.vehicle : $('df-vehicle').value;
+    const plate = normPlate($('df-plate').value);
+    const taken = activeDrivers().find(x => x.id !== d?.id && normPlate(x.plate) === plate);
+    const errors = {
+      name: name.length < 2 ? 'Enter the driver\'s full name' : '',
+      phone: !/^\+?[\d\s-]{10,15}$/.test(phone) ? 'Enter a valid phone number' : '',
+      vehicle: !VEHICLES[vehicle] ? 'Choose the vehicle type' : '',
+      plate: !/^(?=.*[A-Z])(?=.*\d)[A-Z0-9 ]{6,13}$/.test(plate) ? 'Enter a valid vehicle number, e.g. GJ 05 AB 1234'
+        : taken ? `${taken.name} already has this vehicle number` : '',
+    };
+    document.querySelectorAll('#driver-form [data-err]').forEach(p => {
+      p.textContent = errors[p.dataset.err] || '';
+      p.closest('.dfield').classList.toggle('invalid', !!errors[p.dataset.err]);
+    });
+    if (Object.values(errors).some(Boolean)) return;
+
+    if (d) {
+      Object.assign(d, { name, phone, vehicle, plate });
+      saveDrivers();
+      // Keep the driver details the client sees on active trips up to date.
+      BOOKINGS.filter(b => b.driverId === d.id && isActive(b)).forEach(b => save(b));
+      toast(`${name} updated`);
+    } else {
+      DRIVERS.push({ id: 'd' + Date.now().toString(36), name, phone, vehicle, plate, trips: 0, addedAt: Date.now() });
+      saveDrivers();
+      toast(`${name} added`);
+    }
+    closeDrawer();
+    renderAll();
+  });
+  $('df-name').focus();
 }
 
 /* ---------------- booking drawer ---------------- */
@@ -567,7 +697,7 @@ function openDrawer(id) {
   const v = VEHICLES[b.vehicleId];
   const d = driverById(b.driverId);
   const busy = dr => BOOKINGS.some(x => x.driverId === dr.id && isActive(x) && x.id !== b.id);
-  const matching = DRIVERS.filter(dr => dr.vehicle === b.vehicleId);
+  const matching = activeDrivers().filter(dr => dr.vehicle === b.vehicleId);
   const next = NEXT[st];
 
   $('drawer-root').innerHTML = `
@@ -591,8 +721,8 @@ function openDrawer(id) {
       </dl>
 
       <h3>Driver</h3>
-      ${d ? `<div class="driver-card"><span class="avatar">${esc(d.name.split(' ').map(w => w[0]).join(''))}</span>
-              <div><strong>${esc(d.name)}</strong><span>${esc(d.plate)} · ${esc(d.phone)}</span></div></div>` : ''}
+      ${d ? `<div class="driver-card"><span class="avatar">${esc(driverInitials(d.name))}</span>
+              <div><strong>${esc(d.name)}${d.removed ? ' <span class="subtle">(removed)</span>' : ''}</strong><span>${esc(d.plate)} · ${esc(d.phone)}</span></div></div>` : ''}
       ${st === 'new' || st === 'assigned' ? `
         <div class="assign" style="margin-top:${d ? 10 : 0}px">
           <select id="dr-select" aria-label="Driver">
@@ -602,7 +732,8 @@ function openDrawer(id) {
           </select>
           <button class="btn primary" id="dr-assign">${d ? 'Update' : 'Assign'}</button>
         </div>
-        <p class="hint">Only drivers with a ${esc(v?.name)} are listed.</p>` : (d ? '' : '<p class="muted">No driver.</p>')}
+        <p class="hint">${matching.length ? `Only drivers with a ${esc(v?.name)} are listed.`
+          : `No drivers with a ${esc(v?.name)} yet. <a href="#drivers" data-close style="color:var(--orange)">Add one on the Drivers page</a>.`}</p>` : (d ? '' : '<p class="muted">No driver.</p>')}
 
       <h3>Status</h3>
       <div class="actions">
@@ -642,13 +773,18 @@ document.addEventListener('click', e => {
   const o = e.target.closest('[data-open]');
   if (o && !o.closest('.drawer')) { e.preventDefault(); openDrawer(o.dataset.open); }
 });
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && openId) closeDrawer(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('drawer-root').innerHTML) closeDrawer(); });
 
 /* ---------------- render + live sync ---------------- */
 function renderAll(flashId) { renderOverview(); renderBookings(flashId); renderDrivers(); }
 
 // A client booking made in another tab of this browser shows up here live.
 window.addEventListener('storage', e => {
+  if (e.key === 'tac_drivers') {
+    DRIVERS = loadDrivers();
+    if (!$('app').hidden) renderAll();
+    return;
+  }
   if (e.key !== 'tac_bookings' && e.key !== 'tac_admin_sample') return;
   const before = new Set(BOOKINGS.map(b => b.id));
   BOOKINGS = loadAll();
