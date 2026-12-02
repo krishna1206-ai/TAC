@@ -16,7 +16,7 @@ import { Shipment, SHIPMENTS, Status, STATUS_LABEL, STEPS } from '../data/shipme
 import { COLORS } from '../theme';
 
 const BLUE = '#5B8CFF';
-const STATUS_COLOR: Record<Status, string> = {
+export const STATUS_COLOR: Record<Status, string> = {
   out: COLORS.orange,
   transit: BLUE,
   delivered: COLORS.success,
@@ -24,7 +24,8 @@ const STATUS_COLOR: Record<Status, string> = {
 
 type Props = {
   name: string;
-  onLogout: () => void;
+  onOpenProfile: () => void;
+  onOpenShipment: (id: string) => void;
 };
 
 function greeting() {
@@ -34,7 +35,7 @@ function greeting() {
   return 'Good evening';
 }
 
-const initials = (name: string) =>
+export const initials = (name: string) =>
   name
     .split(/\s+/)
     .filter(Boolean)
@@ -69,7 +70,7 @@ function LiveDot({ color = COLORS.orange }: { color?: string }) {
   );
 }
 
-function Chip({ status }: { status: Status }) {
+export function Chip({ status }: { status: Status }) {
   const c = STATUS_COLOR[status];
   return (
     <View style={[styles.chip, { borderColor: c + '55', backgroundColor: c + '1A' }]}>
@@ -79,7 +80,7 @@ function Chip({ status }: { status: Status }) {
 }
 
 /** Featured card: the next delivery, with a live route bar and step tracker. */
-function NextDelivery({ s }: { s: Shipment }) {
+export function NextDelivery({ s, label = 'Arriving' }: { s: Shipment; label?: string }) {
   const fill = useRef(new Animated.Value(0)).current;
   const [trackW, setTrackW] = useState(0);
   useEffect(() => {
@@ -97,14 +98,18 @@ function NextDelivery({ s }: { s: Shipment }) {
   return (
     <View style={styles.hero}>
       <View style={styles.heroTop}>
-        <View style={styles.liveRow}>
-          <LiveDot />
-          <Text style={styles.liveText}>LIVE</Text>
-        </View>
+        {s.status === 'delivered' ? (
+          <Chip status={s.status} />
+        ) : (
+          <View style={styles.liveRow}>
+            <LiveDot />
+            <Text style={styles.liveText}>LIVE</Text>
+          </View>
+        )}
         <Text style={styles.heroId}>{s.id}</Text>
       </View>
 
-      <Text style={styles.heroLabel}>Arriving</Text>
+      <Text style={styles.heroLabel}>{s.status === 'delivered' ? 'Status' : label}</Text>
       <Text style={styles.heroEta}>{s.eta}</Text>
       <Text style={styles.heroSender}>
         From {s.sender} · {s.mode}
@@ -151,9 +156,14 @@ function NextDelivery({ s }: { s: Shipment }) {
   );
 }
 
-function ShipmentRow({ s }: { s: Shipment }) {
+export function ShipmentRow({ s, onPress }: { s: Shipment; onPress?: () => void }) {
   return (
-    <View style={styles.row}>
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`${s.sender}, ${s.id}, ${STATUS_LABEL[s.status]}`}
+      style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
+    >
       <View style={[styles.rowIcon, { borderColor: STATUS_COLOR[s.status] + '66' }]}>
         <Text style={[styles.rowIconText, { color: STATUS_COLOR[s.status] }]}>
           {s.mode === 'Air' ? 'AIR' : s.mode === 'Rail' ? 'RAIL' : 'ROAD'}
@@ -173,11 +183,11 @@ function ShipmentRow({ s }: { s: Shipment }) {
           {s.status === 'delivered' ? s.eta : `ETA ${s.eta}`} · {s.contents}
         </Text>
       </View>
-    </View>
+    </Pressable>
   );
 }
 
-export default function DashboardScreen({ name, onLogout }: Props) {
+export default function DashboardScreen({ name, onOpenProfile, onOpenShipment }: Props) {
   const insets = useSafeAreaInsets();
   const [query, setQuery] = useState('');
 
@@ -201,19 +211,13 @@ export default function DashboardScreen({ name, onLogout }: Props) {
 
   const firstName = name.trim().split(/\s+/)[0];
 
-  const openProfile = () =>
-    Alert.alert(name || 'Your account', undefined, [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Log out', style: 'destructive', onPress: onLogout },
-    ]);
-
   return (
     <View style={styles.screen}>
       <ScrollView
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{
           paddingTop: insets.top + 20,
-          paddingBottom: insets.bottom + 32,
+          paddingBottom: 24, // the tab bar below handles the bottom inset
           paddingHorizontal: 20,
         }}
       >
@@ -237,7 +241,7 @@ export default function DashboardScreen({ name, onLogout }: Props) {
               <View style={styles.badge} />
             </Pressable>
             <Pressable
-              onPress={openProfile}
+              onPress={onOpenProfile}
               accessibilityRole="button"
               accessibilityLabel="Account"
               style={styles.avatar}
@@ -302,7 +306,7 @@ export default function DashboardScreen({ name, onLogout }: Props) {
             <Text style={styles.sample}>Sample data</Text>
           </View>
           {list.map(s => (
-            <ShipmentRow key={s.id} s={s} />
+            <ShipmentRow key={s.id} s={s} onPress={() => onOpenShipment(s.id)} />
           ))}
           {list.length === 0 && (
             <Text style={styles.empty}>No shipment matches “{query.trim()}”.</Text>
@@ -454,6 +458,7 @@ const styles = StyleSheet.create({
     padding: 14,
     marginBottom: 10,
   },
+  rowPressed: { opacity: 0.8 },
   rowIcon: {
     width: 46,
     height: 46,

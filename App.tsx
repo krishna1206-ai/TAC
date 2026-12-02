@@ -15,8 +15,8 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import DashboardScreen from './src/screens/DashboardScreen';
 import HomeScreen from './src/screens/HomeScreen';
+import MainScreen from './src/screens/MainScreen';
 import LoginScreen from './src/screens/LoginScreen';
 import SignUpScreen from './src/screens/SignUpScreen';
 import { COLORS } from './src/theme';
@@ -131,7 +131,7 @@ function App() {
             <LoginScreen onSignUp={() => go('signup')} onSuccess={signedIn} />
           )}
           {route === 'dashboard' && (
-            <DashboardScreen
+            <MainScreen
               name={userName}
               onLogout={() => {
                 setUserName('');

@@ -6,17 +6,26 @@
 <title>Home – TAC Logistics</title>
 <style>
   :root { --bg:#0D1220; --field:#141A2B; --orange:#FF7A2F; --muted:#A3ACC2; --subtle:#6B7590; --ring:#262E45;
-          --success:#3DD68C; --blue:#5B8CFF; --ease:cubic-bezier(.22,.61,.36,1); }
+          --success:#3DD68C; --error:#FF6B6B; --blue:#5B8CFF; --ease:cubic-bezier(.22,.61,.36,1); }
   * { box-sizing:border-box; margin:0; padding:0; }
   body { background:#05070d; min-height:100vh; display:flex; justify-content:center; align-items:center;
          font-family:Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color:#fff; }
-  .phone { width:390px; max-width:100vw; min-height:780px; background:var(--bg); position:relative;
-           border-radius:28px; box-shadow:0 20px 60px rgba(0,0,0,.6); padding:44px 20px 32px; animation:pageIn .32s var(--ease) both; }
-  @media (max-width:430px){ body{align-items:stretch} .phone{border-radius:0; min-height:100vh} }
+  button { font-family:inherit; }
+  .phone { width:390px; max-width:100vw; height:820px; max-height:100vh; background:var(--bg); position:relative;
+           border-radius:28px; box-shadow:0 20px 60px rgba(0,0,0,.6); display:flex; flex-direction:column; overflow:hidden;
+           animation:pageIn .32s var(--ease) both; }
+  @media (max-width:430px){ body{align-items:stretch} .phone{border-radius:0; height:100vh; height:100dvh; max-height:none} }
   @keyframes pageIn { from { opacity:.4; transform:translateX(25%) } to { opacity:1; transform:none } }
   @keyframes rise { from { opacity:0; transform:translateY(16px) } to { opacity:1; transform:none } }
+  @keyframes fade { from { opacity:0 } to { opacity:1 } }
   .rise { animation:rise .5s var(--ease) both; animation-delay:calc(.08s + var(--i) * .07s); }
 
+  .views { flex:1; overflow-y:auto; padding:44px 20px 24px; }
+  .view { animation:fade .22s ease-out both; }
+  h1 { font-size:26px; font-weight:800; letter-spacing:-.6px; }
+  .sub { color:var(--muted); font-size:14px; margin:4px 0 18px; }
+
+  /* ---- home ---- */
   header { display:flex; align-items:center; gap:10px; margin-bottom:20px; }
   .hello { flex:1; min-width:0; }
   .hello small { display:block; color:var(--muted); font-size:15px; }
@@ -27,26 +36,17 @@
   .icon-btn .badge { position:absolute; top:10px; right:11px; width:8px; height:8px; border-radius:50%;
                      background:var(--orange); border:1.5px solid var(--bg); }
   .avatar { width:44px; height:44px; border-radius:50%; border:0; background:var(--orange); color:var(--bg);
-            font-weight:800; font-size:16px; cursor:pointer; font-family:inherit; }
-  .menu { position:absolute; top:96px; right:20px; z-index:5; background:var(--field); border:1px solid var(--ring);
-          border-radius:14px; padding:6px; min-width:180px; box-shadow:0 12px 30px rgba(0,0,0,.5); }
-  .menu[hidden] { display:none; }
-  .menu p { color:var(--muted); font-size:13px; padding:8px 10px; }
-  .menu button { width:100%; text-align:left; background:none; border:0; color:#FF6B6B; font:inherit; font-weight:700;
-                 font-size:14px; padding:10px; border-radius:10px; cursor:pointer; }
-  .menu button:hover { background:rgba(255,107,107,.1); }
+            font-weight:800; font-size:16px; cursor:pointer; display:grid; place-items:center; }
   .toast { position:absolute; left:20px; right:20px; top:100px; z-index:5; background:var(--field); border:1px solid var(--ring);
            border-left:3px solid var(--orange); border-radius:12px; padding:12px 14px; font-size:14px; }
-  .toast[hidden] { display:none; }
 
   .search { display:flex; align-items:center; gap:8px; height:50px; border-radius:14px; border:1px solid var(--ring);
             background:var(--field); padding:0 14px; margin-bottom:18px; }
-  .search:focus-within { border-color:var(--orange); }
+  .search:focus-within, .track-input:focus { border-color:var(--orange); }
   .search span { color:var(--subtle); font-size:20px; }
   .search input { flex:1; min-width:0; background:none; border:0; outline:0; color:#fff; font-size:15px; font-family:inherit; caret-color:var(--orange); }
-  .search input::placeholder { color:var(--subtle); }
+  .search input::placeholder, .track-input::placeholder { color:var(--subtle); }
   .search button { background:none; border:0; color:var(--subtle); cursor:pointer; font-size:14px; }
-  .search button[hidden] { display:none; }
 
   .hero { border-radius:22px; padding:20px; border:1px solid rgba(255,122,47,.35);
           background:radial-gradient(circle at 85% 0%, rgba(255,122,47,.35), rgba(255,122,47,0) 60%), #1A1414; }
@@ -61,10 +61,9 @@
   .hero .from { color:var(--muted); font-size:14px; margin-top:4px; }
   .cities { display:flex; justify-content:space-between; font-size:13px; font-weight:700; margin:20px 0 10px; }
   .track { position:relative; height:6px; border-radius:3px; background:var(--ring); }
-  .track .fill { position:absolute; inset:0 auto 0 0; width:0; border-radius:3px; background:var(--orange);
-                 transition:width 1.2s var(--ease) .4s; }
+  .track .fill { position:absolute; inset:0 auto 0 0; width:0; border-radius:3px; background:var(--orange); transition:width 1.2s var(--ease) .3s; }
   .track .parcel { position:absolute; top:50%; left:0; width:14px; height:14px; margin:-7px 0 0 -7px; border-radius:50%;
-                   background:#fff; border:3px solid var(--orange); transition:left 1.2s var(--ease) .4s; }
+                   background:#fff; border:3px solid var(--orange); transition:left 1.2s var(--ease) .3s; }
   .track .end { position:absolute; right:-2px; top:50%; width:10px; height:10px; margin-top:-5px; border-radius:50%;
                 border:2px solid var(--muted); background:var(--bg); }
   .steps { display:flex; margin-top:22px; }
@@ -80,9 +79,12 @@
   .stat span { color:var(--muted); font-size:12px; }
 
   .section-head { display:flex; justify-content:space-between; align-items:center; margin:26px 0 12px; }
-  .section-head h2 { font-size:18px; font-weight:800; }
-  .section-head span { color:var(--subtle); font-size:12px; }
-  .row { display:flex; gap:12px; border-radius:16px; border:1px solid var(--ring); background:var(--field); padding:14px; margin-bottom:10px; }
+  .section-head h2, h2.section { font-size:18px; font-weight:800; }
+  .section-head span, .sample { color:var(--subtle); font-size:12px; }
+  .sample { text-align:center; margin-top:8px; }
+  .row { display:flex; gap:12px; width:100%; text-align:left; color:inherit; border-radius:16px; border:1px solid var(--ring);
+         background:var(--field); padding:14px; margin-bottom:10px; cursor:pointer; transition:border-color .15s; }
+  .row:hover { border-color:#3A4463; }
   .row .mode { flex:none; width:46px; height:46px; border-radius:12px; border:1px solid; display:grid; place-items:center;
                font-size:10px; font-weight:800; letter-spacing:.6px; }
   .row .body { flex:1; min-width:0; }
@@ -91,41 +93,161 @@
   .row .meta { color:var(--muted); font-size:13px; margin-top:4px; }
   .row .eta2 { color:var(--subtle); font-size:12px; margin-top:4px; }
   .chip { flex:none; border-radius:999px; border:1px solid; padding:3px 8px; font-size:11px; font-weight:700; }
-  .empty { color:var(--muted); font-size:14px; text-align:center; margin-top:20px; }
-  [hidden] { display:none !important; }
+  .empty { color:var(--muted); font-size:14px; text-align:center; margin-top:20px; line-height:20px; }
 
+  /* ---- shipments ---- */
+  .filters { display:flex; gap:8px; margin-bottom:16px; }
+  .filters button { height:36px; padding:0 14px; border-radius:18px; border:1px solid var(--ring); background:none;
+                    color:var(--muted); font-size:13px; font-weight:700; cursor:pointer; }
+  .filters button[aria-selected="true"] { background:var(--orange); border-color:var(--orange); color:var(--bg); }
+
+  /* ---- track ---- */
+  .track-row { display:flex; gap:10px; margin-bottom:18px; }
+  .track-input { flex:1; min-width:0; height:50px; border-radius:14px; border:1px solid var(--ring); background:var(--field);
+                 color:#fff; font-size:15px; font-family:inherit; padding:0 14px; outline:0; text-transform:uppercase; }
+  .track-input::placeholder { text-transform:none; }
+  .track-btn { height:50px; padding:0 20px; border-radius:14px; border:0; background:var(--orange); color:var(--bg);
+               font-size:15px; font-weight:800; cursor:pointer; }
+  .hint { color:var(--muted); font-size:13px; margin-bottom:10px; }
+  .suggest { display:flex; flex-wrap:wrap; gap:8px; }
+  .suggest button { border-radius:18px; border:1px solid var(--ring); background:none; color:#fff; font-size:13px;
+                    font-weight:700; padding:8px 12px; cursor:pointer; }
+  h2.section { margin:24px 0 14px; }
+  .event { display:flex; }
+  .event .rail { width:24px; display:flex; flex-direction:column; align-items:center; }
+  .event .dot { width:14px; height:14px; border-radius:50%; border:2px solid var(--ring); background:var(--bg); margin-top:3px; flex:none; }
+  .event.done .dot { background:var(--orange); border-color:var(--orange); }
+  .event.current .dot { border:3px solid #FFD0B3; }
+  .event .line { flex:1; width:2px; background:var(--ring); margin:2px 0; }
+  .event .line.done { background:var(--orange); }
+  .event .ev { flex:1; padding:0 0 20px 10px; }
+  .event .ev strong { display:block; font-size:15px; }
+  .event:not(.done) .ev strong { color:var(--subtle); }
+  .event .ev span { color:var(--muted); font-size:13px; }
+
+  /* ---- profile ---- */
+  .card { display:flex; align-items:center; gap:14px; border-radius:18px; border:1px solid var(--ring); background:var(--field); padding:16px; margin-top:18px; }
+  .card .avatar { width:56px; height:56px; font-size:20px; cursor:default; }
+  .card strong { display:block; font-size:18px; }
+  .card span { color:var(--muted); font-size:13px; }
+  .group { color:var(--subtle); font-size:12px; font-weight:700; letter-spacing:.8px; text-transform:uppercase; margin:24px 0 8px; }
+  .box { border-radius:16px; border:1px solid var(--ring); background:var(--field); }
+  .prow { display:flex; align-items:center; justify-content:space-between; width:100%; min-height:52px; padding:0 16px;
+          background:none; border:0; color:#fff; font-size:15px; text-align:left; }
+  button.prow { cursor:pointer; }
+  .prow + .prow { border-top:1px solid var(--ring); }
+  .prow em { font-style:normal; color:var(--muted); font-size:14px; }
+  .prow em::after { content:" ›"; color:var(--subtle); font-size:20px; }
+  .prow em.plain::after { content:""; }
+  .switch { appearance:none; width:46px; height:28px; border-radius:14px; background:var(--ring); position:relative; cursor:pointer; transition:background .2s; }
+  .switch::after { content:""; position:absolute; top:3px; left:3px; width:22px; height:22px; border-radius:50%; background:#fff; transition:transform .2s var(--ease); }
+  .switch:checked { background:var(--orange); }
+  .switch:checked::after { transform:translateX(18px); }
+  .logout { width:100%; height:52px; margin-top:24px; border-radius:16px; border:1px solid rgba(255,107,107,.4); background:none;
+            color:var(--error); font-size:15px; font-weight:800; cursor:pointer; }
+
+  /* ---- bottom navigation ---- */
+  nav { flex:none; display:flex; position:relative; background:#0A0E19; border-top:1px solid var(--ring);
+        padding:10px 0 max(10px, env(safe-area-inset-bottom)); }
+  nav .indicator { position:absolute; top:-1px; left:0; width:32px; height:3px; border-radius:2px; background:var(--orange);
+                   transition:transform .35s cubic-bezier(.34,1.56,.64,1); }
+  nav button { flex:1; display:flex; flex-direction:column; align-items:center; gap:4px; background:none; border:0;
+               color:var(--subtle); font-size:11px; font-weight:600; cursor:pointer; }
+  nav button svg { width:24px; height:24px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+  nav button[aria-selected="true"] { color:var(--orange); font-weight:800; }
+
+  [hidden] { display:none !important; }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation:none !important; transition:none !important; } }
 </style>
 </head>
 <body>
 <main class="phone">
-  <header class="rise" style="--i:0">
-    <div class="hello"><small id="greet">Good evening</small><strong id="name"></strong></div>
-    <button class="icon-btn" id="bell" aria-label="Notifications, 1 new">🔔<span class="badge"></span></button>
-    <button class="avatar" id="avatar" aria-label="Account" aria-haspopup="menu" aria-expanded="false">T</button>
-  </header>
-  <div class="menu" id="menu" role="menu" hidden>
-    <p id="menu-name">Your account</p>
-    <button role="menuitem" id="logout">Log out</button>
-  </div>
   <div class="toast" id="toast" role="status" hidden></div>
+  <div class="views" id="views">
 
-  <label class="search rise" style="--i:1">
-    <span aria-hidden="true">⌕</span>
-    <input id="q" placeholder="Search tracking ID or sender" autocomplete="off" aria-label="Search tracking ID or sender">
-    <button id="clear" type="button" aria-label="Clear search" hidden>✕</button>
-  </label>
+    <!-- HOME -->
+    <section class="view" data-view="home">
+      <header class="rise" style="--i:0">
+        <div class="hello"><small id="greet">Good evening</small><strong id="name"></strong></div>
+        <button class="icon-btn" id="bell" aria-label="Notifications, 1 new">🔔<span class="badge"></span></button>
+        <button class="avatar" id="avatar" aria-label="Profile">T</button>
+      </header>
 
-  <div id="overview">
-    <section class="hero rise" style="--i:2" id="hero"></section>
-    <div class="stats rise" style="--i:3" id="stats"></div>
+      <label class="search rise" style="--i:1">
+        <span aria-hidden="true">⌕</span>
+        <input id="q" placeholder="Search tracking ID or sender" autocomplete="off" aria-label="Search tracking ID or sender">
+        <button id="clear" type="button" aria-label="Clear search" hidden>✕</button>
+      </label>
+
+      <div id="overview">
+        <section class="hero rise" style="--i:2" id="hero"></section>
+        <div class="stats rise" style="--i:3" id="stats"></div>
+      </div>
+
+      <div class="rise" style="--i:4">
+        <div class="section-head"><h2 id="list-title">Your shipments</h2><span>Sample data</span></div>
+        <div id="list"></div>
+        <p class="empty" id="empty" hidden></p>
+      </div>
+    </section>
+
+    <!-- SHIPMENTS -->
+    <section class="view" data-view="shipments" hidden>
+      <h1>Shipments</h1>
+      <p class="sub">Everything sent to you. Tap one to track it.</p>
+      <div class="filters" role="tablist" id="filters"></div>
+      <div id="ship-list"></div>
+      <p class="sample">Sample data</p>
+    </section>
+
+    <!-- TRACK -->
+    <section class="view" data-view="track" hidden>
+      <h1>Track a shipment</h1>
+      <p class="sub">Enter the tracking ID from your sender.</p>
+      <form class="track-row" id="track-form">
+        <input class="track-input" id="track-id" placeholder="e.g. TAC-48213" autocomplete="off" aria-label="Tracking ID">
+        <button class="track-btn" type="submit">Track</button>
+      </form>
+      <div id="track-out"></div>
+    </section>
+
+    <!-- PROFILE -->
+    <section class="view" data-view="profile" hidden>
+      <h1>Profile</h1>
+      <div class="card">
+        <div class="avatar" id="p-avatar">T</div>
+        <div><strong id="p-name">TAC member</strong><span>Receiver · Surat</span></div>
+      </div>
+      <p class="group">Delivery</p>
+      <div class="box">
+        <button class="prow soon">Delivery address <em>Surat</em></button>
+        <button class="prow soon">Delivery instructions <em></em></button>
+      </div>
+      <p class="group">Notifications</p>
+      <div class="box">
+        <label class="prow">Delivery updates <input type="checkbox" class="switch" checked></label>
+        <label class="prow">SMS alerts <input type="checkbox" class="switch"></label>
+      </div>
+      <p class="group">Support</p>
+      <div class="box">
+        <button class="prow soon">Help &amp; support <em></em></button>
+        <div class="prow">App version <em class="plain">0.0.1</em></div>
+      </div>
+      <button class="logout" id="logout">Log out</button>
+    </section>
   </div>
 
-  <div class="rise" style="--i:4">
-    <div class="section-head"><h2 id="list-title">Your shipments</h2><span>Sample data</span></div>
-    <div id="list"></div>
-    <p class="empty" id="empty" hidden></p>
-  </div>
+  <nav role="tablist" aria-label="Main">
+    <span class="indicator" id="indicator"></span>
+    <button role="tab" data-tab="home" aria-selected="true">
+      <svg viewBox="0 0 24 24"><path d="M4 11 12 4l8 7v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path d="M10 21v-6h4v6"/></svg>Home</button>
+    <button role="tab" data-tab="shipments" aria-selected="false">
+      <svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="14" rx="2"/><path d="M3 7l2-4h14l2 4M10 12h4"/></svg>Shipments</button>
+    <button role="tab" data-tab="track" aria-selected="false">
+      <svg viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>Track</button>
+    <button role="tab" data-tab="profile" aria-selected="false">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></svg>Profile</button>
+  </nav>
 </main>
 
 <script>
@@ -140,32 +262,79 @@
     { id: 'TAC-46022', sender: 'Patel Hardware', from: 'Rajkot', to: 'Surat', mode: 'Road', status: 'delivered', step: 3, progress: 1, eta: 'Delivered Mon, 30 Nov', contents: '3 cartons · 42 kg' },
   ];
   const $ = id => document.getElementById(id);
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-  // Greeting + user
+  // ---------- user ----------
   const name = (localStorage.getItem('tac_user') || '').trim();
-  const h = new Date().getHours();
   const first = name.split(/\s+/)[0] || '';
+  const ini = name.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('') || 'T';
+  const h = new Date().getHours();
   $('greet').textContent = (h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening') + (first ? ',' : '');
   $('name').textContent = first;
-  $('avatar').textContent = name.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('') || 'T';
-  $('menu-name').textContent = name || 'Your account';
+  $('avatar').textContent = ini;
+  $('p-avatar').textContent = ini;
+  $('p-name').textContent = name || 'TAC member';
 
-  // Next delivery card
-  const next = SHIPMENTS.find(s => s.status !== 'delivered');
-  $('hero').innerHTML = `
-    <div class="hero-top"><span class="live"><i></i>LIVE</span><span class="hero-id">${next.id}</span></div>
-    <p class="label">Arriving</p>
-    <p class="eta">${next.eta}</p>
-    <p class="from">From ${next.sender} · ${next.mode}</p>
-    <div class="cities"><span>${next.from}</span><span>${next.to}</span></div>
+  // ---------- shared pieces ----------
+  const rowHTML = s => `
+    <button class="row" data-open="${s.id}">
+      <div class="mode" style="color:${COLOR[s.status]};border-color:${COLOR[s.status]}66">${s.mode.toUpperCase()}</div>
+      <div class="body">
+        <div class="top"><span class="sender">${s.sender}</span>
+          <span class="chip" style="color:${COLOR[s.status]};border-color:${COLOR[s.status]}55;background:${COLOR[s.status]}1A">${LABEL[s.status]}</span></div>
+        <p class="meta">${s.id} · ${s.from} → ${s.to}</p>
+        <p class="eta2">${s.status === 'delivered' ? s.eta : 'ETA ' + s.eta} · ${s.contents}</p>
+      </div>
+    </button>`;
+
+  const heroHTML = s => `
+    <div class="hero-top">${s.status === 'delivered'
+      ? `<span class="chip" style="color:${COLOR.delivered};border-color:${COLOR.delivered}55;background:${COLOR.delivered}1A">Delivered</span>`
+      : '<span class="live"><i></i>LIVE</span>'}<span class="hero-id">${s.id}</span></div>
+    <p class="label">${s.status === 'delivered' ? 'Status' : 'Arriving'}</p>
+    <p class="eta">${s.eta}</p>
+    <p class="from">From ${s.sender} · ${s.mode}</p>
+    <div class="cities"><span>${s.from}</span><span>${s.to}</span></div>
     <div class="track"><div class="fill"></div><div class="parcel"></div><div class="end"></div></div>
-    <div class="steps">${STEPS.map((s, i) => `<div class="step ${i <= next.step ? 'done' : ''}"><b>${i <= next.step ? '✓' : ''}</b>${s}</div>`).join('')}</div>`;
-  requestAnimationFrame(() => requestAnimationFrame(() => {
-    document.querySelector('.track .fill').style.width = next.progress * 100 + '%';
-    document.querySelector('.track .parcel').style.left = next.progress * 100 + '%';
-  }));
+    <div class="steps">${STEPS.map((t, i) => `<div class="step ${i <= s.step ? 'done' : ''}"><b>${i <= s.step ? '✓' : ''}</b>${t}</div>`).join('')}</div>`;
 
-  // Stats
+  function animateTrack(root, s) {
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      root.querySelector('.track .fill').style.width = s.progress * 100 + '%';
+      root.querySelector('.track .parcel').style.left = s.progress * 100 + '%';
+    }));
+  }
+
+  // ---------- tabs ----------
+  const TABS = ['home', 'shipments', 'track', 'profile'];
+  let current = 'home';
+  function show(tab) {
+    current = tab;
+    document.querySelectorAll('.view').forEach(v => (v.hidden = v.dataset.view !== tab));
+    document.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === tab));
+    const btn = document.querySelector(`nav button[data-tab="${tab}"]`);
+    $('indicator').style.transform = `translateX(${btn.offsetLeft + btn.offsetWidth / 2 - 16}px)`;
+    $('views').scrollTop = 0;
+    if (location.hash.slice(1) !== tab) history.replaceState(null, '', tab === 'home' ? location.pathname : '#' + tab);
+  }
+  document.querySelectorAll('nav button').forEach(b => b.addEventListener('click', () => {
+    if (b.dataset.tab === 'track') { $('track-id').value = ''; renderTrack(''); }
+    show(b.dataset.tab);
+  }));
+  // Any shipment row opens it on the Track tab.
+  document.addEventListener('click', e => {
+    const row = e.target.closest('[data-open]');
+    if (!row) return;
+    $('track-id').value = row.dataset.open;
+    renderTrack(row.dataset.open);
+    show('track');
+  });
+  window.addEventListener('resize', () => show(current));
+
+  // ---------- home ----------
+  const next = SHIPMENTS.find(s => s.status !== 'delivered');
+  $('hero').innerHTML = heroHTML(next);
+  animateTrack($('hero'), next);
   const count = f => SHIPMENTS.filter(f).length;
   $('stats').innerHTML = [
     ['Incoming', count(s => s.status !== 'delivered'), '#fff'],
@@ -173,31 +342,20 @@
     ['Delivered', count(s => s.status === 'delivered'), '#3DD68C'],
   ].map(([l, n, c]) => `<div class="stat"><strong style="color:${c}">${n}</strong><span>${l}</span></div>`).join('');
 
-  // List + search
-  function render(q = '') {
+  function renderHome(q = '') {
     q = q.trim().toLowerCase();
     const list = q ? SHIPMENTS.filter(s => [s.id, s.sender, s.from].some(v => v.toLowerCase().includes(q))) : SHIPMENTS;
     $('overview').hidden = !!q;
     $('list-title').textContent = q ? `Results (${list.length})` : 'Your shipments';
-    $('list').innerHTML = list.map(s => `
-      <div class="row">
-        <div class="mode" style="color:${COLOR[s.status]};border-color:${COLOR[s.status]}66">${s.mode.toUpperCase()}</div>
-        <div class="body">
-          <div class="top"><span class="sender">${s.sender}</span>
-            <span class="chip" style="color:${COLOR[s.status]};border-color:${COLOR[s.status]}55;background:${COLOR[s.status]}1A">${LABEL[s.status]}</span></div>
-          <p class="meta">${s.id} · ${s.from} → ${s.to}</p>
-          <p class="eta2">${s.status === 'delivered' ? s.eta : 'ETA ' + s.eta} · ${s.contents}</p>
-        </div>
-      </div>`).join('');
+    $('list').innerHTML = list.map(rowHTML).join('');
     $('empty').hidden = list.length > 0;
     $('empty').textContent = `No shipment matches “${q}”.`;
     $('clear').hidden = !q;
   }
-  render();
-  $('q').addEventListener('input', e => render(e.target.value));
-  $('clear').addEventListener('click', () => { $('q').value = ''; render(); $('q').focus(); });
-
-  // Notifications + account menu
+  renderHome();
+  $('q').addEventListener('input', e => renderHome(e.target.value));
+  $('clear').addEventListener('click', () => { $('q').value = ''; renderHome(); $('q').focus(); });
+  $('avatar').addEventListener('click', () => show('profile'));
   let toastTimer;
   $('bell').addEventListener('click', () => {
     $('toast').textContent = `${next.id} is ${LABEL[next.status].toLowerCase()}.`;
@@ -205,14 +363,68 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => ($('toast').hidden = true), 2500);
   });
-  $('avatar').addEventListener('click', e => {
-    e.stopPropagation();
-    const open = $('menu').hidden;
-    $('menu').hidden = !open;
-    $('avatar').setAttribute('aria-expanded', open);
+
+  // ---------- shipments ----------
+  const FILTERS = { all: ['All', () => true], incoming: ['Incoming', s => s.status !== 'delivered'], delivered: ['Delivered', s => s.status === 'delivered'] };
+  let filter = 'all';
+  function renderShipments() {
+    $('filters').innerHTML = Object.entries(FILTERS).map(([k, [l, f]]) =>
+      `<button role="tab" data-filter="${k}" aria-selected="${k === filter}">${l} · ${SHIPMENTS.filter(f).length}</button>`).join('');
+    $('ship-list').innerHTML = SHIPMENTS.filter(FILTERS[filter][1]).map(rowHTML).join('') || '<p class="empty">Nothing here yet.</p>';
+  }
+  $('filters').addEventListener('click', e => {
+    const b = e.target.closest('[data-filter]');
+    if (b) { filter = b.dataset.filter; renderShipments(); }
   });
-  document.addEventListener('click', e => { if (!$('menu').contains(e.target)) $('menu').hidden = true; });
-  $('logout').addEventListener('click', () => { localStorage.removeItem('tac_user'); location.replace('index.html'); });
+  renderShipments();
+
+  // ---------- track ----------
+  function renderTrack(id) {
+    id = id.trim();
+    const out = $('track-out');
+    if (!id) {
+      out.innerHTML = `<p class="hint">Try one of yours:</p><div class="suggest">${
+        SHIPMENTS.filter(s => s.status !== 'delivered').map(s => `<button data-open="${s.id}">${s.id}</button>`).join('')}</div>`;
+      return;
+    }
+    const s = SHIPMENTS.find(x => x.id.toLowerCase() === id.toLowerCase());
+    if (!s) {
+      out.innerHTML = `<p class="empty">No shipment found for “${esc(id)}”. Check the ID and try again.</p>`;
+      return;
+    }
+    const events = [
+      ['Picked up', `${s.sender}, ${s.from}`],
+      ['In transit', `On the way by ${s.mode.toLowerCase()}`],
+      ['Out for delivery', `Local hub, ${s.to}`],
+      ['Delivered', `Your address, ${s.to}`],
+    ];
+    out.innerHTML = `<section class="hero rise" style="--i:0">${heroHTML(s)}</section>
+      <h2 class="section">Journey</h2>
+      ${events.map(([t, p], i) => `
+        <div class="event ${i <= s.step ? 'done' : ''} ${i === s.step && s.status !== 'delivered' ? 'current' : ''}">
+          <div class="rail"><span class="dot"></span>${i < events.length - 1 ? `<span class="line ${i + 1 <= s.step ? 'done' : ''}"></span>` : ''}</div>
+          <div class="ev"><strong>${t}</strong><span>${p}</span></div>
+        </div>`).join('')}`;
+    animateTrack(out, s);
+  }
+  $('track-form').addEventListener('submit', e => { e.preventDefault(); renderTrack($('track-id').value); });
+  renderTrack('');
+
+  // ---------- profile ----------
+  document.querySelectorAll('.soon').forEach(b => b.addEventListener('click', () => {
+    $('toast').textContent = `${b.firstChild.textContent.trim()}: coming soon.`;
+    $('toast').hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => ($('toast').hidden = true), 2000);
+  }));
+  $('logout').addEventListener('click', () => {
+    if (!confirm('Log out?')) return;
+    localStorage.removeItem('tac_user');
+    location.replace('index.html');
+  });
+
+  // Open the tab in the URL (e.g. dashboard.html#track), else Home.
+  show(TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'home');
 </script>
 </body>
 </html>
