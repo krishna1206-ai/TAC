@@ -1,0 +1,164 @@
+// Admin authentication helpers for the Vercel functions in /api/admin.
+// Files under /api starting with "_" are not exposed as routes.
+//
+// Configuration (Vercel → Project → Settings → Environment Variables):
+//   ADMIN_EMAIL          the admin's email address
+//   ADMIN_PASSWORD_HASH  output of `node scripts/hash-admin-password.js`
+//   SESSION_SECRET       a long random string (at least 32 characters)
+
+const crypto = require('crypto');
+
+const COOKIE = 'tac_admin_session';
+const SESSION_SECONDS = 8 * 60 * 60; // 8 hours
+const SCRYPT = { N: 16384, r: 8, p: 1 };
+
+/* ---------------- passwords ---------------- */
+
+/** Returns "scrypt$N$r$p$salt$hash" for storing in ADMIN_PASSWORD_HASH. */
+function hashPassword(password, salt = crypto.randomBytes(16)) {
+  const key = crypto.scryptSync(password, salt, 32, SCRYPT);
+  return ['scrypt', SCRYPT.N, SCRYPT.r, SCRYPT.p, salt.toString('base64url'), key.toString('base64url')].join('$');
+}
+
+/** Constant-time check of a password against a stored scrypt hash. */
+function verifyPassword(password, stored) {
+  try {
+    const [alg, N, r, p, salt, hash] = String(stored).split('$');
+    if (alg !== 'scrypt' || !salt || !hash) return false;
+    const expected = Buffer.from(hash, 'base64url');
+    const key = crypto.scryptSync(String(password), Buffer.from(salt, 'base64url'), expected.length, {
+      N: Number(N),
+      r: Number(r),
+      p: Number(p),
+    });
+    return key.length === expected.length && crypto.timingSafeEqual(key, expected);
+  } catch {
+    return false;
+  }
+}
+
+/** Constant-time string comparison (hashes first so lengths always match). */
+function safeEqual(a, b) {
+  const ha = crypto.createHash('sha256').update(String(a)).digest();
+  const hb = crypto.createHash('sha256').update(String(b)).digest();
+  return crypto.timingSafeEqual(ha, hb);
+}
+
+/* ---------------- signed session tokens ---------------- */
+
+function sign(payload, secret) {
+  const body = Buffer.from(JSON.stringify(payload)).toString('base64url');
+  const sig = crypto.createHmac('sha256', secret).update(body).digest('base64url');
+  return `${body}.${sig}`;
+}
+
+/** Returns the payload if the token is genuine and not expired, else null. */
+function verifyToken(token, secret, now = Date.now()) {
+  if (!token || !secret) return null;
+  const [body, sig] = String(token).split('.');
+  if (!body || !sig) return null;
+  const expected = crypto.createHmac('sha256', secret).update(body).digest('base64url');
+  const a = Buffer.from(sig);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+  try {
+    const payload = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'));
+    if (typeof payload.exp !== 'number' || payload.exp * 1000 <= now) return null;
+    return payload;
+  } catch {
+    return null;
+  }
+}
+
+function createSession(email, secret, now = Date.now()) {
+  const iat = Math.floor(now / 1000);
+  return sign({ sub: email, iat, exp: iat + SESSION_SECONDS }, secret);
+}
+
+/* ---------------- config ---------------- */
+
+/** Reads the admin settings; null when they are missing or too weak. */
+function getConfig(env = process.env) {
+  const email = (env.ADMIN_EMAIL || '').trim().toLowerCase();
+  const hash = (env.ADMIN_PASSWORD_HASH || '').trim();
+  const secret = env.SESSION_SECRET || '';
+  if (!email || !hash.startsWith('scrypt$') || secret.length < 32) return null;
+  return { email, hash, secret };
+}
+
+/* ---------------- HTTP helpers ---------------- */
+
+function getCookie(req, name) {
+  const header = req.headers.cookie || '';
+  for (const part of header.split(';')) {
+    const i = part.indexOf('=');
+    if (i > -1 && part.slice(0, i).trim() === name) return decodeURIComponent(part.slice(i + 1).trim());
+  }
+  return null;
+}
+
+const isHttps = req => req.headers['x-forwarded-proto'] === 'https' || Boolean(req.socket && req.socket.encrypted);
+
+function sessionCookie(req, token) {
+  return `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${SESSION_SECONDS}${isHttps(req) ? '; Secure' : ''}`;
+}
+
+function clearCookie(req) {
+  return `${COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0${isHttps(req) ? '; Secure' : ''}`;
+}
+
+/** Blocks cross-site form posts: if the browser sends an Origin, it must be this site. */
+function sameOrigin(req) {
+  const origin = req.headers.origin;
+  if (!origin) return true;
+  try {
+    return new URL(origin).host === req.headers.host;
+  } catch {
+    return false;
+  }
+}
+
+function send(res, status, data, headers = {}) {
+  res.statusCode = status;
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
+  for (const [k, v] of Object.entries(headers)) res.setHeader(k, v);
+  res.end(JSON.stringify(data));
+}
+
+/** JSON body from Vercel's parsed req.body, or by reading the stream (max 10 KB). */
+async function readJson(req) {
+  if (req.body && typeof req.body === 'object') return req.body;
+  if (typeof req.body === 'string') return JSON.parse(req.body || '{}');
+  let raw = '';
+  for await (const chunk of req) {
+    raw += chunk;
+    if (raw.length > 10240) throw new Error('Body too large');
+  }
+  return raw ? JSON.parse(raw) : {};
+}
+
+/** The signed-in admin's email, or null. */
+function currentAdmin(req, config) {
+  const payload = verifyToken(getCookie(req, COOKIE), config.secret);
+  return payload && safeEqual(payload.sub, config.email) ? payload.sub : null;
+}
+
+module.exports = {
+  COOKIE,
+  SESSION_SECONDS,
+  hashPassword,
+  verifyPassword,
+  safeEqual,
+  sign,
+  verifyToken,
+  createSession,
+  getConfig,
+  getCookie,
+  sessionCookie,
+  clearCookie,
+  sameOrigin,
+  send,
+  readJson,
+  currentAdmin,
+};

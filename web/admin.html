@@ -211,9 +211,9 @@
     <p class="muted">Manage bookings, drivers and deliveries.</p>
     <div class="lfield"><label for="a-email">Work email</label><input id="a-email" type="email" autocomplete="username" placeholder="you@tac.in"></div>
     <div class="lfield"><label for="a-pass">Password</label><input id="a-pass" type="password" autocomplete="current-password" placeholder="Password"></div>
-    <p class="lerr" id="login-err"></p>
-    <button class="btn primary block" type="submit">Sign in</button>
-    <p class="subtle" style="margin:14px 0 0;font-size:12px;text-align:center">Demo: any email and password works until there is a backend.</p>
+    <p class="lerr" id="login-err" role="alert"></p>
+    <button class="btn primary block" type="submit" id="login-btn">Sign in</button>
+    <p class="subtle" style="margin:14px 0 0;font-size:12px;text-align:center">For TAC staff only. Sign-in is checked by the server.</p>
   </form>
 </section>
 
@@ -389,26 +389,77 @@ function toast(msg) {
   setTimeout(() => el.remove(), 3200);
 }
 
-/* ---------------- login ---------------- */
-function showApp() {
-  const email = sessionStorage.getItem('tac_admin');
-  $('login').hidden = !!email;
-  $('app').hidden = !email;
-  if (!email) return;
+/* ---------------- login (checked by the server: /api/admin/*) ---------------- */
+// The session lives in an HttpOnly cookie set by the server; this page never sees it.
+async function api(path, options = {}) {
+  const res = await fetch(path, { credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, ...options });
+  let data = {};
+  try { data = await res.json(); } catch {}
+  return { ok: res.ok, status: res.status, data };
+}
+const LOGIN_ERRORS = {
+  401: 'Email or password is incorrect.',
+  400: 'Enter your email and password.',
+  503: "Admin sign-in isn't set up yet. The site owner needs to add the admin settings on Vercel.",
+};
+
+function showApp(email) {
+  $('login').hidden = true;
+  $('app').hidden = false;
   const name = email.split('@')[0].split(/[._-]+/).filter(Boolean).map(w => w[0].toUpperCase() + w.slice(1)).join(' ') || 'Admin';
   $('me-name').textContent = name;
   $('me-avatar').textContent = name[0].toUpperCase();
   renderAll();
 }
-$('login-form').addEventListener('submit', e => {
+function showLogin(message = '') {
+  closeDrawer();
+  $('app').hidden = true;
+  $('login').hidden = false;
+  $('login-err').textContent = message;
+}
+
+// On load: ask the server whether this browser already has a valid session.
+async function checkSession() {
+  try {
+    const r = await api('/api/admin/me');
+    if (r.ok) showApp(r.data.email);
+    else showLogin(r.status === 503 ? LOGIN_ERRORS[503] : '');
+  } catch {
+    showLogin("Can't reach the server. Check your connection and reload.");
+  }
+}
+
+$('login-form').addEventListener('submit', async e => {
   e.preventDefault();
   const email = $('a-email').value.trim();
+  const password = $('a-pass').value;
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return ($('login-err').textContent = 'Enter a valid work email');
-  if (!$('a-pass').value) return ($('login-err').textContent = 'Enter your password');
-  sessionStorage.setItem('tac_admin', email);
-  showApp();
+  if (!password) return ($('login-err').textContent = 'Enter your password');
+  const btn = $('login-btn');
+  btn.disabled = true;
+  btn.textContent = 'Signing in…';
+  $('login-err').textContent = '';
+  try {
+    const r = await api('/api/admin/login', { method: 'POST', body: JSON.stringify({ email, password }) });
+    if (r.ok) {
+      $('a-pass').value = '';
+      showApp(r.data.email);
+    } else {
+      $('login-err').textContent = LOGIN_ERRORS[r.status] || 'Something went wrong. Please try again.';
+    }
+  } catch {
+    $('login-err').textContent = "Can't reach the server. Check your connection.";
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Sign in';
+  }
 });
-$('logout').addEventListener('click', () => { sessionStorage.removeItem('tac_admin'); location.hash = ''; showApp(); });
+
+$('logout').addEventListener('click', async () => {
+  try { await api('/api/admin/logout', { method: 'POST' }); } catch {}
+  location.hash = '';
+  showLogin();
+});
 
 /* ---------------- navigation ---------------- */
 const PAGES = { overview: 'Overview', bookings: 'Bookings', drivers: 'Drivers' };
@@ -603,7 +654,7 @@ window.addEventListener('storage', e => {
 });
 
 go(location.hash.slice(1));
-showApp();
+checkSession();
 </script>
 </body>
 </html>

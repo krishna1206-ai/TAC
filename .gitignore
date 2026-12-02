@@ -76,3 +76,8 @@ yarn-error.log
 
 # Expo
 .expo/
+
+# Secrets (admin login settings etc.)
+.env
+.env*.local
+.vercel
