@@ -1,6 +1,7 @@
 // POST /api/admin/login  { email, password }  ->  200 { email } + session cookie
 const {
   getConfig,
+  notConfigured,
   readJson,
   safeEqual,
   verifyPassword,
@@ -17,7 +18,7 @@ module.exports = async function login(req, res) {
   if (!sameOrigin(req)) return send(res, 403, { error: 'forbidden' });
 
   const config = getConfig();
-  if (!config) return send(res, 503, { error: 'not_configured' });
+  if (!config) return send(res, 503, notConfigured());
 
   let body;
   try {

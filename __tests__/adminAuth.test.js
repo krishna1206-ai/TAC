@@ -67,10 +67,34 @@ describe('passwords and tokens', () => {
 });
 
 describe('endpoints', () => {
-  test('not configured -> 503', async () => {
+  test('not configured -> 503 listing the problems by name, never values', async () => {
     delete process.env.SESSION_SECRET;
-    expect((await call(me)).status).toBe(503);
+    const r = await call(me);
+    expect(r.status).toBe(503);
+    expect(r.body).toEqual({ error: 'not_configured', problems: ['SESSION_SECRET is missing'] });
     expect((await call(login, { method: 'POST', body: { email: 'a@b.in', password: 'x' } })).status).toBe(503);
+  });
+
+  test('config problems explain common mistakes', () => {
+    expect(auth.configProblems({})).toEqual([
+      'ADMIN_EMAIL is missing',
+      'ADMIN_PASSWORD_HASH is missing',
+      'SESSION_SECRET is missing',
+    ]);
+    const p = auth.configProblems({
+      ADMIN_EMAIL: 'not-an-email',
+      ADMIN_PASSWORD_HASH: `"${ENV.ADMIN_PASSWORD_HASH}"`,
+      SESSION_SECRET: 'short',
+    });
+    expect(p).toEqual([
+      'ADMIN_EMAIL is not a valid email address',
+      'ADMIN_PASSWORD_HASH has quote marks around it; remove them',
+      'SESSION_SECRET is too short (needs at least 32 characters)',
+    ]);
+    expect(auth.configProblems({ ...ENV, ADMIN_PASSWORD_HASH: 'scrypt$broken' })[0]).toMatch(/not a valid hash/);
+    expect(auth.configProblems(ENV)).toEqual([]);
+    // Values never appear in the messages.
+    expect(JSON.stringify(auth.configProblems({ ...ENV, SESSION_SECRET: 'abc' }))).not.toContain('abc');
   });
 
   test('wrong email or password -> 401, no cookie', async () => {

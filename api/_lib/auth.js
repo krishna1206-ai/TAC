@@ -77,14 +77,39 @@ function createSession(email, secret, now = Date.now()) {
 
 /* ---------------- config ---------------- */
 
-/** Reads the admin settings; null when they are missing or too weak. */
-function getConfig(env = process.env) {
-  const email = (env.ADMIN_EMAIL || '').trim().toLowerCase();
+/**
+ * What is wrong with the admin settings, by name only (never the values),
+ * so the site owner can fix the Vercel environment variables.
+ */
+function configProblems(env = process.env) {
+  const problems = [];
+  const email = (env.ADMIN_EMAIL || '').trim();
   const hash = (env.ADMIN_PASSWORD_HASH || '').trim();
   const secret = env.SESSION_SECRET || '';
-  if (!email || !hash.startsWith('scrypt$') || secret.length < 32) return null;
-  return { email, hash, secret };
+  if (!email) problems.push('ADMIN_EMAIL is missing');
+  else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) problems.push('ADMIN_EMAIL is not a valid email address');
+  if (!hash) problems.push('ADMIN_PASSWORD_HASH is missing');
+  else if (/^["']/.test(hash)) problems.push('ADMIN_PASSWORD_HASH has quote marks around it; remove them');
+  else if (!hash.startsWith('scrypt$') || hash.split('$').length !== 6) {
+    problems.push('ADMIN_PASSWORD_HASH is not a valid hash; paste the full line printed by scripts/hash-admin-password.js');
+  }
+  if (!secret) problems.push('SESSION_SECRET is missing');
+  else if (secret.length < 32) problems.push('SESSION_SECRET is too short (needs at least 32 characters)');
+  return problems;
 }
+
+/** Reads the admin settings; null when any of them is missing or invalid. */
+function getConfig(env = process.env) {
+  if (configProblems(env).length) return null;
+  return {
+    email: env.ADMIN_EMAIL.trim().toLowerCase(),
+    hash: env.ADMIN_PASSWORD_HASH.trim(),
+    secret: env.SESSION_SECRET,
+  };
+}
+
+/** The 503 body when sign-in is not set up. */
+const notConfigured = () => ({ error: 'not_configured', problems: configProblems() });
 
 /* ---------------- HTTP helpers ---------------- */
 
@@ -153,7 +178,9 @@ module.exports = {
   sign,
   verifyToken,
   createSession,
+  configProblems,
   getConfig,
+  notConfigured,
   getCookie,
   sessionCookie,
   clearCookie,
