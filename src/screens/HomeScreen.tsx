@@ -12,13 +12,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-const COLORS = {
-  bg: '#0D1220',
-  orange: '#FF7A2F',
-  white: '#FFFFFF',
-  muted: '#A3ACC2',
-  ring: '#262E45',
-};
+import { COLORS } from '../theme';
 
 // Hero artwork is laid out on a 390 x 470 design grid and scaled to screen width.
 const DESIGN_W = 390;

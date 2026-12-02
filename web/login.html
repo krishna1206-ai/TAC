@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Log in – TAC Logistics</title>
+<link rel="stylesheet" href="auth.css">
+</head>
+<body>
+<main class="phone">
+  <div class="rise" style="--i:0">
+    <span class="logo">TAC</span>
+    <h1>Welcome back</h1>
+    <p class="sub">Log in to track the shipments coming your way.</p>
+  </div>
+
+  <form id="form" novalidate>
+    <div class="field rise" style="--i:1" data-field="contact">
+      <div class="label-row"><label for="contact">Email or phone</label></div>
+      <div class="input"><input id="contact" autocomplete="username" inputmode="email" placeholder="you@company.com"></div>
+      <div class="err"></div>
+    </div>
+
+    <div class="field rise" style="--i:2" data-field="password">
+      <div class="label-row">
+        <label for="password">Password</label>
+        <button type="button" class="link" id="forgot">Forgot password?</button>
+      </div>
+      <div class="input">
+        <input id="password" type="password" autocomplete="current-password" placeholder="Your password">
+        <button type="button" class="toggle" aria-label="Show password">Show</button>
+      </div>
+      <div class="err"></div>
+    </div>
+
+    <div class="rise" style="--i:3; margin-top:12px">
+      <div class="notice" id="notice" role="status" hidden></div>
+      <button class="btn primary" id="submit" type="submit">Log in</button>
+      <div class="divider">or</div>
+      <button class="btn secondary" id="otp" type="button">Log in with OTP</button>
+      <p class="footer">New to TAC? <a class="link" href="signup.html">Create account</a></p>
+    </div>
+  </form>
+</main>
+
+<script src="auth.js"></script>
+<script>
+  const contact = document.getElementById('contact');
+  const pw = document.getElementById('password');
+
+  document.getElementById('form').addEventListener('submit', e => {
+    e.preventDefault();
+    const errors = {
+      contact: !isEmail(contact.value) && !isPhone(contact.value) ? 'Enter a valid email or phone number' : '',
+      password: !pw.value ? 'Enter your password' : '',
+    };
+    Object.entries(errors).forEach(([k, v]) => setError(k, v));
+    showNotice('');
+    if (Object.values(errors).some(Boolean)) return;
+    fakeSubmit(document.getElementById('submit'), 'Log in', () => showNotice('Logged in. Welcome back!'));
+  });
+
+  document.getElementById('forgot').addEventListener('click', () => {
+    setError('password', '');
+    if (!isEmail(contact.value) && !isPhone(contact.value)) {
+      setError('contact', 'Enter your email or phone first');
+      return showNotice('');
+    }
+    setError('contact', '');
+    showNotice(`We'll send a reset link to ${contact.value.trim()}.`);
+  });
+
+  document.getElementById('otp').addEventListener('click', () => {
+    if (!isPhone(contact.value)) {
+      setError('contact', 'Enter your phone number to get a code');
+      return showNotice('');
+    }
+    setError('contact', '');
+    showNotice(`We'll text a one-time code to ${contact.value.trim()}.`);
+  });
+</script>
+</body>
+</html>

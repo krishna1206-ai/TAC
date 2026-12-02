@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Create account – TAC Logistics</title>
+<link rel="stylesheet" href="auth.css">
+</head>
+<body>
+<main class="phone">
+  <div class="rise" style="--i:0">
+    <span class="logo">TAC</span>
+    <h1>Create your account</h1>
+    <p class="sub">Track every delivery headed your way, live.</p>
+  </div>
+
+  <form id="form" novalidate>
+    <div class="rise" style="--i:1">
+      <span class="section-label" id="role-label">I'm receiving as</span>
+      <div class="segment" role="radiogroup" aria-labelledby="role-label">
+        <button type="button" role="radio" aria-checked="true" data-receiver="individual">Individual</button>
+        <button type="button" role="radio" aria-checked="false" data-receiver="business">Business</button>
+      </div>
+    </div>
+
+    <div class="rise" style="--i:2">
+      <div class="field" data-field="name">
+        <div class="label-row"><label for="name">Full name</label></div>
+        <div class="input"><input id="name" autocomplete="name" placeholder="e.g. Ravi Kumar"></div>
+        <div class="err"></div>
+      </div>
+      <div class="field" data-field="company" id="company-field" hidden>
+        <div class="label-row"><label for="company">Company name</label></div>
+        <div class="input"><input id="company" autocomplete="organization" placeholder="e.g. Sharma Traders"></div>
+        <div class="err"></div>
+      </div>
+    </div>
+
+    <div class="field rise" style="--i:3" data-field="contact">
+      <div class="label-row"><label for="contact">Email or phone</label></div>
+      <div class="input"><input id="contact" autocomplete="username" inputmode="email" placeholder="you@company.com"></div>
+      <div class="err"></div>
+    </div>
+
+    <div class="rise" style="--i:4">
+      <div class="field" data-field="password">
+        <div class="label-row"><label for="password">Password</label></div>
+        <div class="input">
+          <input id="password" type="password" autocomplete="new-password" placeholder="At least 8 characters">
+          <button type="button" class="toggle" aria-label="Show password">Show</button>
+        </div>
+        <div class="err"></div>
+      </div>
+      <div class="meter" id="meter" hidden>
+        <span class="bar"></span><span class="bar"></span><span class="bar"></span>
+        <span class="meter-label"></span>
+      </div>
+    </div>
+
+    <div class="rise" style="--i:5">
+      <label class="check" data-field="agree">
+        <input type="checkbox" id="agree">
+        <span>I agree to the <b>Terms</b> and <b>Privacy Policy</b></span>
+      </label>
+      <div class="err" data-err="agree"></div>
+    </div>
+
+    <div class="rise" style="--i:6; margin-top:28px">
+      <div class="notice" id="notice" role="status" hidden></div>
+      <button class="btn primary" id="submit" type="submit">Create account</button>
+      <p class="footer">Already have an account? <a class="link" href="login.html">Log in</a></p>
+    </div>
+  </form>
+</main>
+
+<script src="auth.js"></script>
+<script>
+  // Receiver type: Business also asks for a company name
+  let receiver = 'individual';
+  const companyField = document.getElementById('company-field');
+  document.querySelectorAll('.segment button').forEach(b =>
+    b.addEventListener('click', () => {
+      receiver = b.dataset.receiver;
+      document.querySelectorAll('.segment button').forEach(x => x.setAttribute('aria-checked', x === b));
+      companyField.hidden = receiver !== 'business';
+      if (companyField.hidden) setError('company', '');
+    }));
+
+  // Password strength meter
+  const LABELS = ['Too short', 'Okay', 'Good', 'Strong'];
+  const COLORS = ['#FF6B6B', '#FFB547', '#FF7A2F', '#3DD68C'];
+  const pw = document.getElementById('password');
+  const meter = document.getElementById('meter');
+  pw.addEventListener('input', () => {
+    const v = pw.value;
+    let s = 0;
+    if (v.length >= 8) s++;
+    if (/[a-z]/.test(v) && /[A-Z0-9]/.test(v)) s++;
+    if (/[^A-Za-z0-9]/.test(v) && v.length >= 10) s++;
+    meter.hidden = !v;
+    meter.querySelectorAll('.bar').forEach((bar, i) => bar.style.background = i < Math.max(s, 1) ? COLORS[s] : '');
+    const label = meter.querySelector('.meter-label');
+    label.textContent = LABELS[s];
+    label.style.color = COLORS[s];
+  });
+
+  document.getElementById('form').addEventListener('submit', e => {
+    e.preventDefault();
+    const name = document.getElementById('name').value;
+    const contact = document.getElementById('contact').value;
+    const agree = document.getElementById('agree').checked;
+    const company = document.getElementById('company').value;
+    const errors = {
+      name: name.trim().length < 2 ? 'Enter your full name' : '',
+      company: receiver === 'business' && company.trim().length < 2 ? 'Enter your company name' : '',
+      contact: !isEmail(contact) && !isPhone(contact) ? 'Enter a valid email or phone number' : '',
+      password: pw.value.length < 8 ? 'Use at least 8 characters' : '',
+      agree: !agree ? 'Please accept the terms to continue' : '',
+    };
+    Object.entries(errors).forEach(([k, v]) => setError(k, v));
+    showNotice('');
+    if (Object.values(errors).some(Boolean)) return;
+    fakeSubmit(document.getElementById('submit'), 'Create account',
+      () => showNotice(`Account created for ${receiver === 'business' && company.trim() ? company.trim() : name.trim()}. Welcome to TAC!`));
+  });
+</script>
+</body>
+</html>
