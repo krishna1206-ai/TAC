@@ -15,12 +15,13 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import DashboardScreen from './src/screens/DashboardScreen';
 import HomeScreen from './src/screens/HomeScreen';
 import LoginScreen from './src/screens/LoginScreen';
 import SignUpScreen from './src/screens/SignUpScreen';
 import { COLORS } from './src/theme';
 
-type Route = 'home' | 'signup' | 'login';
+type Route = 'home' | 'signup' | 'login' | 'dashboard';
 
 const EDGE = 32; // swipe must start this close to the left edge
 
@@ -31,6 +32,7 @@ const EDGE = 32; // swipe must start this close to the left edge
 function App() {
   const { width } = useWindowDimensions();
   const [route, setRoute] = useState<Route>('home');
+  const [userName, setUserName] = useState('');
   const [dir, setDir] = useState<1 | -1>(1); // 1 = forward (from right), -1 = back
   const progress = useRef(new Animated.Value(1)).current; // screen enter (native driver)
   const drag = useRef(new Animated.Value(0)).current; // finger drag (JS driver)
@@ -51,10 +53,15 @@ function App() {
     [progress, drag],
   );
 
-  // Android back button returns to the home screen.
+  const signedIn = (name: string) => {
+    setUserName(name);
+    go('dashboard');
+  };
+
+  // Android back button returns to the home screen (on home or the dashboard it exits the app).
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (route === 'home') return false;
+      if (route === 'home' || route === 'dashboard') return false;
       go('home');
       return true;
     });
@@ -68,7 +75,7 @@ function App() {
     () =>
       PanResponder.create({
         onMoveShouldSetPanResponderCapture: (e, g) =>
-          routeRef.current !== 'home' &&
+          (routeRef.current === 'signup' || routeRef.current === 'login') &&
           g.x0 <= EDGE && // started at the left edge
           g.dx > 12 &&
           Math.abs(g.dx) > Math.abs(g.dy) * 2,
@@ -117,8 +124,21 @@ function App() {
           {route === 'home' && (
             <HomeScreen onGetStarted={() => go('signup')} onLogin={() => go('login')} />
           )}
-          {route === 'signup' && <SignUpScreen onLogin={() => go('login')} />}
-          {route === 'login' && <LoginScreen onSignUp={() => go('signup')} />}
+          {route === 'signup' && (
+            <SignUpScreen onLogin={() => go('login')} onSuccess={signedIn} />
+          )}
+          {route === 'login' && (
+            <LoginScreen onSignUp={() => go('signup')} onSuccess={signedIn} />
+          )}
+          {route === 'dashboard' && (
+            <DashboardScreen
+              name={userName}
+              onLogout={() => {
+                setUserName('');
+                go('home');
+              }}
+            />
+          )}
         </Animated.View>
       </Animated.View>
     </SafeAreaProvider>

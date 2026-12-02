@@ -121,7 +121,11 @@
     showNotice('');
     if (Object.values(errors).some(Boolean)) return;
     fakeSubmit(document.getElementById('submit'), 'Create account',
-      () => showNotice(`Account created for ${receiver === 'business' && company.trim() ? company.trim() : name.trim()}. Welcome to TAC!`));
+      () => {
+        showNotice(`Account created for ${receiver === 'business' && company.trim() ? company.trim() : name.trim()}. Welcome to TAC!`);
+        localStorage.setItem('tac_user', name.trim());
+        setTimeout(() => location.replace('dashboard.html'), 700);
+      });
   });
 </script>
 </body>

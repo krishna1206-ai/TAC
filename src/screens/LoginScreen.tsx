@@ -17,9 +17,23 @@ type Errors = Partial<Record<'contact' | 'password', string>>;
 
 type Props = {
   onSignUp: () => void;
+  /** Called with a display name once logged in. */
+  onSuccess: (name: string) => void;
 };
 
-export default function LoginScreen({ onSignUp }: Props) {
+/** Until there is a backend, derive a display name from the email ("ravi.kumar@x" -> "Ravi Kumar"). */
+function nameFrom(contact: string) {
+  if (!isEmail(contact)) return '';
+  return contact
+    .trim()
+    .split('@')[0]
+    .split(/[._-]+/)
+    .filter(Boolean)
+    .map(w => w[0].toUpperCase() + w.slice(1).toLowerCase())
+    .join(' ');
+}
+
+export default function LoginScreen({ onSignUp, onSuccess }: Props) {
   const [contact, setContact] = useState('');
   const [password, setPassword] = useState('');
   const [errors, setErrors] = useState<Errors>({});
@@ -38,7 +52,7 @@ export default function LoginScreen({ onSignUp }: Props) {
     setLoading(true);
     setTimeout(() => {
       setLoading(false);
-      setNotice('Logged in. Welcome back!');
+      onSuccess(nameFrom(contact));
     }, 900);
   };
 

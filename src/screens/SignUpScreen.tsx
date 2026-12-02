@@ -18,6 +18,8 @@ type Errors = Partial<Record<'name' | 'company' | 'contact' | 'password' | 'agre
 
 type Props = {
   onLogin: () => void;
+  /** Called with the user's name once the account is created. */
+  onSuccess: (name: string) => void;
 };
 
 /** 0 to 3: length, mixed case/digits, symbols. */
@@ -31,7 +33,7 @@ function strength(pw: string) {
 const STRENGTH_LABEL = ['Too short', 'Okay', 'Good', 'Strong'];
 const STRENGTH_COLOR = [COLORS.error, '#FFB547', COLORS.orange, COLORS.success];
 
-export default function SignUpScreen({ onLogin }: Props) {
+export default function SignUpScreen({ onLogin, onSuccess }: Props) {
   const [receiver, setReceiver] = useState<ReceiverType>('individual');
   const [name, setName] = useState('');
   const [company, setCompany] = useState('');
@@ -59,6 +61,7 @@ export default function SignUpScreen({ onLogin }: Props) {
     setTimeout(() => {
       setLoading(false);
       setDone(true);
+      setTimeout(() => onSuccess(name.trim()), 700);
     }, 900);
   };
 

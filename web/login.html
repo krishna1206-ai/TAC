@@ -57,7 +57,15 @@
     Object.entries(errors).forEach(([k, v]) => setError(k, v));
     showNotice('');
     if (Object.values(errors).some(Boolean)) return;
-    fakeSubmit(document.getElementById('submit'), 'Log in', () => showNotice('Logged in. Welcome back!'));
+    fakeSubmit(document.getElementById('submit'), 'Log in', () => {
+      // No backend yet: derive a display name from the email ("ravi.kumar@x" -> "Ravi Kumar").
+      const name = isEmail(contact.value)
+        ? contact.value.trim().split('@')[0].split(/[._-]+/).filter(Boolean)
+            .map(w => w[0].toUpperCase() + w.slice(1).toLowerCase()).join(' ')
+        : '';
+      localStorage.setItem('tac_user', name);
+      location.replace('dashboard.html');
+    });
   });
 
   document.getElementById('forgot').addEventListener('click', () => {
