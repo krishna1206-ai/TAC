@@ -233,6 +233,10 @@ const TABLES = ['users', 'addresses', 'drivers', 'bookings', 'tickets', 'setting
 // Columns added after the first release. Added to existing databases on start-up.
 const ADDED_COLUMNS = [
   ['users', 'pw_changed_at', 'BIGINT'], // sessions issued before this are signed out
+  ['users', 'reset_code_hash', 'TEXT'], // forgot password: HMAC of the SMS code
+  ['users', 'reset_expires_at', 'BIGINT'],
+  ['users', 'reset_attempts', 'INTEGER'],
+  ['users', 'reset_sent_at', 'BIGINT'],
   ['bookings', 'pickup_date', 'TEXT'], // YYYY-MM-DD (India time)
   ['bookings', 'slot', 'TEXT'],
   ['bookings', 'accepted_at', 'BIGINT'], // set when TAC accepts the booking

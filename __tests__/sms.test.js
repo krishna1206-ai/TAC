@@ -156,3 +156,116 @@ describe('booking actions text the client', () => {
     expect((await call(routes.me, { method: 'POST', jar: admin, body: { action: 'testSms', event: 'driver', phone: '123' } })).status).toBe(422);
   });
 });
+
+describe('forgot password by SMS code', () => {
+  const routes = { auth: require('../api/auth'), me: require('../api/me') };
+  const ENV = { SESSION_SECRET: 's'.repeat(40), TAC_DB: 'memory', MSG91_AUTH_KEY: 'test-key', MSG91_TEMPLATE_RESET: 'tpl-reset' };
+  function call(handler, { method = 'POST', body, jar } = {}) {
+    const req = Readable.from(body === undefined ? [] : [JSON.stringify(body)]);
+    Object.assign(req, { method, url: '/', headers: { host: 'tac.example' }, socket: {} });
+    if (jar && jar.cookie) req.headers.cookie = jar.cookie;
+    return new Promise(resolve => {
+      const res = {
+        statusCode: 200, headers: {},
+        setHeader(k, v) { this.headers[k.toLowerCase()] = v; },
+        end(data) {
+          const set = this.headers['set-cookie'];
+          if (jar && set) jar.cookie = set.split(';')[0];
+          resolve({ status: this.statusCode, body: data ? JSON.parse(data) : null });
+        },
+      };
+      handler(req, res);
+    });
+  }
+  let saved, f;
+  beforeEach(() => {
+    saved = { ...process.env };
+    Object.assign(process.env, ENV);
+    delete process.env.DATABASE_URL;
+    delete process.env.POSTGRES_URL;
+    db.resetDb();
+    f = fakeMsg91();
+    global.__realFetch = global.fetch;
+    global.fetch = f.fetchImpl;
+  });
+  afterEach(() => { process.env = saved; global.fetch = global.__realFetch; });
+  const lastCode = () => f.calls.at(-1).body.recipients[0].otp;
+
+  test('code by SMS, new password, other sessions signed out, code used once', async () => {
+    const old = {};
+    await call(routes.auth, { jar: old, body: { action: 'signup', name: 'Ravi', kind: 'individual', contact: '98250 12345', password: 'secret-pass-1' } });
+
+    let r = await call(routes.auth, { body: { action: 'forgot', contact: '+91 98250 12345' } });
+    expect(r.body).toEqual({ ok: true, minutes: 10 });
+    expect(f.calls).toHaveLength(1);
+    expect(f.calls[0].body).toMatchObject({ template_id: 'tpl-reset', recipients: [{ mobiles: '919825012345' }] });
+    const code = lastCode();
+    expect(code).toMatch(/^\d{6}$/);
+
+    // Within a minute: same answer, no second SMS.
+    r = await call(routes.auth, { body: { action: 'forgot', contact: '9825012345' } });
+    expect(r.body.ok).toBe(true);
+    expect(f.calls).toHaveLength(1);
+
+    // Unknown account: same answer, nothing sent.
+    r = await call(routes.auth, { body: { action: 'forgot', contact: '9000000000' } });
+    expect(r.body).toEqual({ ok: true, minutes: 10 });
+    expect(f.calls).toHaveLength(1);
+
+    const wrong = code === '000000' ? '111111' : '000000';
+    r = await call(routes.auth, { body: { action: 'reset', contact: '9825012345', code: wrong, password: 'brand-new-pass' } });
+    expect(r.status).toBe(422);
+    expect(r.body.fields.code).toMatch(/wrong or has expired/);
+    r = await call(routes.auth, { body: { action: 'reset', contact: '9825012345', code, password: 'short' } });
+    expect(r.body.fields.password).toBeTruthy();
+
+    await new Promise(res => setTimeout(res, 1100)); // sessions are timed in whole seconds
+    const fresh = {};
+    r = await call(routes.auth, { jar: fresh, body: { action: 'reset', contact: '9825012345', code, password: 'brand-new-pass' } });
+    expect(r.status).toBe(200);
+    expect(r.body.profile.name).toBe('Ravi');
+    expect((await call(routes.me, { method: 'GET', jar: fresh })).status).toBe(200);
+    expect((await call(routes.me, { method: 'GET', jar: old })).status).toBe(401);
+
+    // Code can't be used again; old password is gone, new one works.
+    r = await call(routes.auth, { body: { action: 'reset', contact: '9825012345', code, password: 'another-pass-2' } });
+    expect(r.status).toBe(422);
+    expect((await call(routes.auth, { body: { action: 'login', contact: '9825012345', password: 'secret-pass-1' } })).status).toBe(401);
+    expect((await call(routes.auth, { body: { action: 'login', contact: '9825012345', password: 'brand-new-pass' } })).status).toBe(200);
+  });
+
+  test('five wrong tries use up the code; email accounts without a mobile get nothing', async () => {
+    await call(routes.auth, { body: { action: 'signup', name: 'Ravi', kind: 'individual', contact: '98250 12345', password: 'secret-pass-1' } });
+    await call(routes.auth, { body: { action: 'forgot', contact: '9825012345' } });
+    const code = lastCode();
+    const wrong = code === '000000' ? '111111' : '000000';
+    for (let i = 0; i < 5; i++) {
+      expect((await call(routes.auth, { body: { action: 'reset', contact: '9825012345', code: wrong, password: 'brand-new-pass' } })).status).toBe(422);
+    }
+    const r = await call(routes.auth, { body: { action: 'reset', contact: '9825012345', code, password: 'brand-new-pass' } });
+    expect(r.status).toBe(422); // right code, but too late
+
+    await call(routes.auth, { body: { action: 'signup', name: 'Asha', kind: 'individual', contact: 'asha@example.com', password: 'secret-pass-1' } });
+    const n = f.calls.length;
+    expect((await call(routes.auth, { body: { action: 'forgot', contact: 'asha@example.com' } })).body.ok).toBe(true);
+    expect(f.calls).toHaveLength(n);
+  });
+
+  test('off without the reset template; a failed SMS can be retried at once', async () => {
+    await call(routes.auth, { body: { action: 'signup', name: 'Ravi', kind: 'individual', contact: '98250 12345', password: 'secret-pass-1' } });
+    delete process.env.MSG91_TEMPLATE_RESET;
+    let r = await call(routes.auth, { body: { action: 'forgot', contact: '9825012345' } });
+    expect(r.status).toBe(503);
+    expect(r.body.error).toBe('reset_off');
+    process.env.MSG91_TEMPLATE_RESET = 'tpl-reset';
+
+    const spy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    global.fetch = async () => { throw new Error('network'); };
+    r = await call(routes.auth, { body: { action: 'forgot', contact: '9825012345' } });
+    expect(r.body.ok).toBe(true);
+    spy.mockRestore();
+    global.fetch = f.fetchImpl;
+    await call(routes.auth, { body: { action: 'forgot', contact: '9825012345' } });
+    expect(f.calls).toHaveLength(1);
+  });
+});

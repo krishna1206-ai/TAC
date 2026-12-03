@@ -63,13 +63,8 @@
   });
 
   document.getElementById('forgot').addEventListener('click', () => {
-    setError('password', '');
-    if (!isEmail(contact.value) && !isPhone(contact.value)) {
-      setError('contact', 'Enter your email or phone first');
-      return showNotice('');
-    }
-    setError('contact', '');
-    showNotice(`We'll send a reset link to ${contact.value.trim()}.`);
+    const c = contact.value.trim();
+    location.href = 'forgot.html' + (isEmail(c) || isPhone(c) ? '?contact=' + encodeURIComponent(c) : '');
   });
 
   document.getElementById('otp').addEventListener('click', () => {

@@ -686,7 +686,7 @@ const smsNote = s => ({
 }[s] || '');
 
 /* ---------------- SMS (owners) ---------------- */
-const SMS_EVENTS = { accepted: 'Booking accepted', driver: 'Driver assigned', picked: 'Picked up', delivered: 'Delivered', cancelled: 'Cancelled by TAC' };
+const SMS_EVENTS = { accepted: 'Booking accepted', driver: 'Driver assigned', picked: 'Picked up', delivered: 'Delivered', cancelled: 'Cancelled by TAC', reset: 'Password reset code' };
 function smsSection() {
   const s = ME.sms || { configured: false, events: [] };
   const status = !s.configured ? 'Off: MSG91_AUTH_KEY is not set in Vercel.'

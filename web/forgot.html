@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reset password – TAC Logistics</title>
+<link rel="stylesheet" href="auth.css">
+</head>
+<body>
+<main class="phone">
+  <div class="rise" style="--i:0">
+    <span class="logo">TAC</span>
+    <h1>Reset password</h1>
+    <p class="sub" id="sub">Enter the email or phone you log in with. We'll text a 6-digit code to the mobile number on your account.</p>
+  </div>
+
+  <!-- Step 1: ask for a code -->
+  <form id="ask" novalidate>
+    <div class="field rise" style="--i:1" data-field="contact">
+      <div class="label-row"><label for="contact">Email or phone</label></div>
+      <div class="input"><input id="contact" autocomplete="username" inputmode="email" placeholder="you@company.com"></div>
+      <div class="err"></div>
+    </div>
+    <div class="rise" style="--i:2; margin-top:12px">
+      <button class="btn primary" id="send" type="submit">Send code</button>
+    </div>
+  </form>
+
+  <!-- Step 2: code and new password -->
+  <form id="set" novalidate hidden>
+    <div class="field" data-field="code">
+      <div class="label-row">
+        <label for="code">Code</label>
+        <button type="button" class="link" id="resend">Send again</button>
+      </div>
+      <div class="input"><input id="code" autocomplete="one-time-code" inputmode="numeric" maxlength="6" placeholder="6-digit code"></div>
+      <div class="err"></div>
+    </div>
+    <div class="field" data-field="password">
+      <div class="label-row"><label for="password">New password</label></div>
+      <div class="input">
+        <input id="password" type="password" autocomplete="new-password" placeholder="At least 8 characters">
+        <button type="button" class="toggle" aria-label="Show password">Show</button>
+      </div>
+      <div class="err"></div>
+    </div>
+    <div class="field" data-field="confirm">
+      <div class="label-row"><label for="confirm">Confirm new password</label></div>
+      <div class="input">
+        <input id="confirm" type="password" autocomplete="new-password" placeholder="Type it again">
+        <button type="button" class="toggle" aria-label="Show password">Show</button>
+      </div>
+      <div class="err"></div>
+    </div>
+    <div style="margin-top:12px">
+      <button class="btn primary" id="save" type="submit">Set new password</button>
+      <button class="btn secondary" id="back" type="button" style="margin-top:12px">Use a different email or phone</button>
+    </div>
+  </form>
+
+  <div class="notice" id="notice" role="status" hidden style="margin-top:16px"></div>
+  <p class="footer">Remembered it? <a class="link" href="login.html">Log in</a></p>
+</main>
+
+<script src="auth.js"></script>
+<script>
+  const ask = document.getElementById('ask');
+  const set = document.getElementById('set');
+  const contact = document.getElementById('contact');
+  const code = document.getElementById('code');
+  const pw = document.getElementById('password');
+  const confirmPw = document.getElementById('confirm');
+  const sub = document.getElementById('sub');
+  const SUB = sub.textContent;
+
+  contact.value = new URLSearchParams(location.search).get('contact') || '';
+
+  function sendCode(button, label, after) {
+    const c = contact.value.trim();
+    const err = !isEmail(c) && !isPhone(c) ? 'Enter a valid email or phone number' : '';
+    setError('contact', err);
+    showNotice('');
+    if (err) return;
+    submitAuth(button, label, { action: 'forgot', contact: c }, data => {
+      ask.hidden = true;
+      set.hidden = false;
+      sub.textContent = `If ${c} has an account with a mobile number, we've texted a code to that number. It works for ${data.minutes || 10} minutes.`;
+      if (after) after();
+      code.focus();
+    });
+  }
+
+  ask.addEventListener('submit', e => {
+    e.preventDefault();
+    sendCode(document.getElementById('send'), 'Send code');
+  });
+
+  document.getElementById('resend').addEventListener('click', e => {
+    setError('code', '');
+    sendCode(e.currentTarget, 'Send again', () => showNotice('A new code is on its way. Codes can be sent once a minute.'));
+  });
+
+  document.getElementById('back').addEventListener('click', () => {
+    set.hidden = true;
+    ask.hidden = false;
+    sub.textContent = SUB;
+    showNotice('');
+    contact.focus();
+  });
+
+  code.addEventListener('input', () => { code.value = code.value.replace(/\D/g, '').slice(0, 6); });
+
+  set.addEventListener('submit', e => {
+    e.preventDefault();
+    const errors = {
+      code: !/^\d{6}$/.test(code.value) ? 'Enter the 6-digit code' : '',
+      password: pw.value.length < 8 ? 'Use at least 8 characters' : '',
+      confirm: confirmPw.value !== pw.value ? "The passwords don't match" : '',
+    };
+    Object.entries(errors).forEach(([k, v]) => setError(k, v));
+    showNotice('');
+    if (Object.values(errors).some(Boolean)) return;
+    submitAuth(document.getElementById('save'), 'Set new password',
+      { action: 'reset', contact: contact.value.trim(), code: code.value, password: pw.value },
+      () => location.replace('dashboard.html'));
+  });
+</script>
+</body>
+</html>

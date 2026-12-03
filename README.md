@@ -102,7 +102,7 @@ The website (`web/`) talks to the API in `api/`, which Vercel runs as serverless
 
 | Route | What it does |
 | --- | --- |
-| `POST /api/auth` | Client sign up, log in, log out |
+| `POST /api/auth` | Client sign up, log in, log out, forgot password (code by SMS) and reset |
 | `GET/PATCH /api/me` | Profile, delivery instructions, saved addresses |
 | `GET/POST/PATCH /api/bookings` | The client's bookings: book, cancel, rate |
 | `GET/POST /api/tickets` | Support requests |
@@ -140,6 +140,7 @@ It is off until these Vercel environment variables are set (Production), then re
 | `MSG91_TEMPLATE_PICKED` | … "picked up" |
 | `MSG91_TEMPLATE_DELIVERED` | … "delivered" |
 | `MSG91_TEMPLATE_CANCELLED` | … "cancelled" |
+| `MSG91_TEMPLATE_RESET` | … "password reset code" (clients' Forgot password) |
 
 A message whose template id is missing is skipped. Register each text on the DLT portal
 (with `{#var#}` for each `##name##`), then add it in MSG91 → SMS → Templates with the
@@ -150,6 +151,13 @@ DLT template id, using exactly these variable names:
 - picked: `TAC Logistics: Your booking ##id## has been picked up and is on the way to ##to##.`
 - delivered: `TAC Logistics: Your booking ##id## has been delivered. Thank you for choosing TAC.`
 - cancelled: `TAC Logistics: Your booking ##id## was cancelled by TAC. Reason: ##reason##.`
+- reset: `TAC Logistics: ##otp## is your TAC password reset code. It is valid for 10 minutes. Do not share it.`
+
+**Forgot password (clients):** Log in → Forgot password? texts a 6-digit code to the mobile
+number on the account. It works for 10 minutes and 5 tries, can be sent once a minute, and
+setting the new password signs out the client's other sessions. The answer is the same whether
+or not an account exists. Accounts with only an email can't get a code; TAC resets those from
+Admin → Clients. Without `MSG91_TEMPLATE_RESET` the page says to contact TAC.
 
 Each variable is cut to 30 characters. Check the setup in the admin panel: Account → SMS to
 clients → Send test SMS (owners). Sending uses `https://control.msg91.com/api/v5/flow`

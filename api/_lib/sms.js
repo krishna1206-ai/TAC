@@ -1,4 +1,4 @@
-// Booking SMS to clients through MSG91 (India, DLT-approved templates).
+// Booking SMS (and password reset codes) to clients through MSG91 (India, DLT-approved templates).
 //
 // Switched on by Vercel environment variables (never commit them):
 //   MSG91_AUTH_KEY              your MSG91 auth key
@@ -7,6 +7,7 @@
 //   MSG91_TEMPLATE_PICKED
 //   MSG91_TEMPLATE_DELIVERED
 //   MSG91_TEMPLATE_CANCELLED
+//   MSG91_TEMPLATE_RESET        forgot-password code for clients
 //   MSG91_API_URL               optional; default https://control.msg91.com/api/v5/flow
 //
 // Each template uses the variables named below (##id##, ##when## ...). In MSG91 the
@@ -19,6 +20,7 @@ const EVENTS = {
   picked: 'MSG91_TEMPLATE_PICKED', // vars: id, to
   delivered: 'MSG91_TEMPLATE_DELIVERED', // vars: id
   cancelled: 'MSG91_TEMPLATE_CANCELLED', // vars: id, reason
+  reset: 'MSG91_TEMPLATE_RESET', // vars: otp
 };
 
 /** "919876543210" for an Indian mobile in any common format, else ''. */

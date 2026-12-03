@@ -45,6 +45,7 @@ const SAMPLE = {
   picked: { id: 'TAC-B123456', to: 'Vapi' },
   delivered: { id: 'TAC-B123456' },
   cancelled: { id: 'TAC-B123456', reason: 'No vehicle available' },
+  reset: { otp: '123456' },
 };
 
 async function testSms({ body }) {
