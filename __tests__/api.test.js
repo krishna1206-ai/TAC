@@ -329,7 +329,7 @@ describe('admin: bookings CRUD', () => {
 
     // Delete: not while active; yes once cancelled.
     expect((await call(routes.adminBookings, { method: 'DELETE', jar: admin, url: `/x?id=${walk.id}` })).status).toBe(409);
-    await call(routes.adminBookings, { method: 'PATCH', jar: admin, body: { id: walk.id, action: 'cancel' } });
+    await call(routes.adminBookings, { method: 'PATCH', jar: admin, body: { id: walk.id, action: 'cancel', reason: 'Duplicate booking' } });
     expect((await call(routes.adminBookings, { method: 'PATCH', jar: admin, body: { ...trip, id: walk.id, action: 'edit', client: 'X Y' } })).status).toBe(409);
     expect((await call(routes.adminBookings, { method: 'DELETE', jar: admin, url: `/x?id=${walk.id}` })).status).toBe(200);
     expect((await call(routes.adminBookings, { jar: admin })).body.bookings.map(b => b.id)).not.toContain(walk.id);
@@ -357,16 +357,26 @@ describe('admin: accept and cancel', () => {
 
     // Cancel (with a driver assigned), then accept again: back to accepted, no driver.
     await patch({ action: 'assign', driverId: 'd1' });
-    expect((await patch({ action: 'cancel' })).body.booking.status).toBe('cancelled');
+    const noReason = await patch({ action: 'cancel' });
+    expect(noReason.status).toBe(422); // TAC must say why
+    expect(noReason.body.fields.reason).toBeTruthy();
+    expect((await patch({ action: 'cancel', reason: 'Other' })).status).toBe(422); // "Other" needs the text
+    const cx = await patch({ action: 'cancel', reason: 'Other', reasonText: '  Road closed   for repairs ' });
+    expect(cx.body.booking).toMatchObject({ status: 'cancelled', cancelReason: 'Road closed for repairs' });
+    mine = (await call(routes.bookings, { jar: client })).body.bookings[0];
+    expect(mine.cancelReason).toBe('Road closed for repairs');
     const again = await patch({ action: 'accept' });
     expect(again.body.booking).toMatchObject({ status: 'booked', step: -1 });
     expect(again.body.booking.driverId).toBeUndefined();
-    expect(again.body.booking.history.map(h => h.text).slice(-2)).toEqual(['Cancelled by admin', 'Accepted again by TAC']);
+    expect(again.body.booking.history.map(h => h.text).slice(-2)).toEqual(['Cancelled by TAC: Road closed for repairs', 'Accepted again by TAC']);
+    expect(again.body.booking.cancelReason).toBeUndefined();
     mine = (await call(routes.bookings, { jar: client })).body.bookings[0];
     expect(mine.status).toBe('booked');
 
     // The client can still cancel it; TAC can accept it again after that too.
-    await call(routes.bookings, { method: 'PATCH', jar: client, body: { id: b.id, action: 'cancel' } });
+    const byClient = await call(routes.bookings, { method: 'PATCH', jar: client, body: { id: b.id, action: 'cancel', reason: 'Plans changed' } });
+    expect(byClient.body.booking.cancelReason).toBe('Plans changed');
+    expect(byClient.body.booking.history.at(-1).text).toBe('Cancelled by you: Plans changed');
     expect((await patch({ action: 'accept' })).body.booking.status).toBe('booked');
 
     // Not once on the road.
@@ -414,7 +424,7 @@ describe('admin: fare and payment', () => {
     expect(r.body.booking.payment).toBe('UPI');
     expect((await patch({ action: 'paid', method: 'UPI' })).status).toBe(409);
     expect((await patch({ action: 'price', distanceKm: 120 })).status).toBe(409); // paid: fare locked
-    expect((await patch({ action: 'cancel' })).status).toBe(409); // paid: can't cancel
+    expect((await patch({ action: 'cancel', reason: 'Client asked to cancel' })).status).toBe(409); // paid: can't cancel
     const cc = await call(routes.bookings, { method: 'PATCH', jar: client, body: { id: b.id, action: 'cancel' } });
     expect(cc.status).toBe(409);
 
@@ -428,7 +438,7 @@ describe('admin: fare and payment', () => {
     expect((await patch({ action: 'unpaid' })).status).toBe(409);
     mine = (await call(routes.bookings, { jar: client })).body.bookings[0];
     expect(mine.paidAt).toBeUndefined();
-    expect((await patch({ action: 'cancel' })).status).toBe(200); // unpaid again: can cancel
+    expect((await patch({ action: 'cancel', reason: 'Client asked to cancel' })).status).toBe(200); // unpaid again: can cancel
     expect((await patch({ action: 'price', distanceKm: 50 })).status).toBe(409); // cancelled
   });
 });

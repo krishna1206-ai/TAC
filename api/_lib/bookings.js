@@ -41,6 +41,7 @@ function common(r) {
     distanceKm: num(r.distance_km) || undefined,
     fare: num(r.fare) || undefined, // final fare in rupees, once TAC sets it
     paidAt: num(r.paid_at) || undefined,
+    cancelReason: (r.status === 'cancelled' && r.cancel_reason) || undefined,
     driver: r.driver_id && r.driver_name ? { name: r.driver_name, plate: r.driver_plate, phone: r.driver_phone } : undefined,
   };
 }
@@ -125,6 +126,19 @@ function fareFor(b, km) {
 }
 const rupees = n => '₹' + Number(n).toLocaleString('en-IN');
 
+/**
+ * The cancel reason from a request: one from `list`, or the typed text for "Other"
+ * (`reasonText`). Returns '' when none is given; 422 if "Other" has no text.
+ */
+function cancelReason(body, list) {
+  const clean = v => (typeof v === 'string' ? v : '').trim().replace(/\s+/g, ' ').slice(0, 200);
+  const pick = clean(body.reason);
+  if (pick !== 'Other' && list.includes(pick)) return pick;
+  const text = pick === 'Other' ? clean(body.reasonText) : pick;
+  if (pick && text.length < 3) check({ reason: 'Write the reason' });
+  return text;
+}
+
 const crypto = require('crypto');
 /** Inserts a booking with a fresh TAC-B id (retrying on the rare clash); returns the id. */
 async function insertBooking(db, { userId, client, trip, instructions, text, accepted = false }) {
@@ -167,5 +181,5 @@ const NEXT = {
 
 module.exports = {
   SELECT, forClient, forAdmin, parseHistory, dayLabel, dateLabel, istDate, tripFields, insertBooking,
-  stage, isActiveStatus, NEXT, fareFor, rupees,
+  stage, isActiveStatus, NEXT, fareFor, rupees, cancelReason,
 };

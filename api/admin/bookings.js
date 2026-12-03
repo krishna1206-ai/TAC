@@ -6,15 +6,15 @@
 //   PATCH /api/admin/bookings  { id, action: 'price', distanceKm, fare? }   final fare (defaults to the rate card)
 //   PATCH /api/admin/bookings  { id, action: 'paid', method }   payment received (Cash / UPI / Card)
 //   PATCH /api/admin/bookings  { id, action: 'unpaid' }   undo a payment
-//   PATCH /api/admin/bookings  { id, action: 'cancel' }   (not once paid)
+//   PATCH /api/admin/bookings  { id, action: 'cancel', reason, reasonText? }   reason required; not once paid
 //   PATCH /api/admin/bookings  { id, action: 'edit', pickup, drop, weightKg, goods, vehicleId, date, slot, payment, helper, instructions, client }
 //   POST  /api/admin/bookings  { clientId | client, pickup, drop, weightKg, goods, vehicleId, date, slot, payment, helper, instructions }
 //   DELETE /api/admin/bookings?id=TAC-B123456   cancelled or delivered only
 // Each change only applies if the booking is still in the state the admin saw
 // (status, step and driver); otherwise 409 "changed" and the panel reloads.
 const { route, fail, str, check } = require('../_lib/app');
-const { SELECT, forAdmin, parseHistory, stage, NEXT, tripFields, insertBooking, fareFor, rupees } = require('../_lib/bookings');
-const { PAYMENTS } = require('../_lib/catalog');
+const { SELECT, forAdmin, parseHistory, stage, NEXT, tripFields, insertBooking, fareFor, rupees, cancelReason } = require('../_lib/bookings');
+const { PAYMENTS, CANCEL_REASONS_TAC } = require('../_lib/catalog');
 
 const ACTIVE = "b.status NOT IN ('delivered', 'cancelled')";
 
@@ -39,7 +39,7 @@ async function change({ db, body }) {
       history.push({ at: now, text: 'Accepted by TAC' });
     } else if (st === 'cancelled') {
       // Bring a cancelled booking back: accepted, no driver, waiting for pickup.
-      Object.assign(set, { status: 'booked', step: -1, driver_id: null, accepted_at: now });
+      Object.assign(set, { status: 'booked', step: -1, driver_id: null, accepted_at: now, cancel_reason: null });
       history.push({ at: now, text: 'Accepted again by TAC' });
     } else {
       fail(409, 'cannot_accept', { message: 'This booking is already accepted.' });
@@ -100,9 +100,12 @@ async function change({ db, body }) {
   } else if (body.action === 'cancel') {
     if (r.status !== 'booked') fail(409, 'cannot_cancel', { message: 'Only bookings not yet picked up can be cancelled.' });
     if (r.paid_at) fail(409, 'paid', { message: 'This booking is paid. Mark it as not paid (after refunding) before cancelling.' });
+    const reason = cancelReason(body, CANCEL_REASONS_TAC);
+    if (!reason) fail(422, 'invalid', { fields: { reason: 'Choose why you are cancelling' } });
     set.status = 'cancelled';
     set.driver_id = null;
-    history.push({ at: now, text: 'Cancelled by admin' });
+    set.cancel_reason = reason;
+    history.push({ at: now, text: `Cancelled by TAC: ${reason}` });
   } else if (body.action === 'edit') {
     // Trip details can change until pickup. The old date is kept if not changed.
     if (r.status !== 'booked') fail(409, 'cannot_edit', { message: 'Details can only be changed before pickup.' });

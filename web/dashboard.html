@@ -267,6 +267,12 @@
   .tactions { display:flex; gap:8px; margin-top:12px; }
   .tactions .bbtn { flex:1; height:46px; font-size:14px; margin:0; }
   .tnote { color:var(--subtle); font-size:12px; margin-top:8px; }
+  .cancel-box { margin-top:14px; padding:14px; border:1px solid rgba(255,107,107,.35); background:rgba(255,107,107,.06); border-radius:16px; }
+  .cancel-box[hidden] { display:none; }
+  .cancel-box .cx-q { font-weight:700; margin-bottom:10px; }
+  .cancel-box .cx-q span { color:var(--subtle); font-weight:400; font-size:12px; margin-left:4px; }
+  .cancel-box textarea { margin-top:10px; width:100%; }
+  .cancel-box textarea[hidden] { display:none; }
   .farebox { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-top:14px; padding:14px 16px; border:1px solid rgba(255,181,71,.35); background:rgba(255,181,71,.07); border-radius:16px; }
   .farebox small { display:block; color:var(--muted); font-size:12px; }
   .farebox b { font-size:20px; }
@@ -527,6 +533,7 @@
 
 <script>
   const STEPS = ['Picked up', 'In transit', 'Out for delivery', 'Delivered'];
+  const CANCEL_REASONS = ['Plans changed', 'Booked by mistake', 'Found another vehicle', 'Price too high', 'Other']; // same as the server
   const LABEL = { booked: 'Booked', waiting: 'Waiting for TAC', accepted: 'Accepted', out: 'Out for delivery', transit: 'In transit', delivered: 'Delivered', cancelled: 'Cancelled' };
   const COLOR = { booked: '#B98CFF', waiting: '#FFB547', accepted: '#B98CFF', out: '#FF7A2F', transit: '#5B8CFF', delivered: '#3DD68C', cancelled: '#8A93A8' };
   const isActive = s => s.status !== 'delivered' && s.status !== 'cancelled';
@@ -730,8 +737,11 @@
       return { ...n, title: t.startsWith('Fare set') ? 'Final fare' : 'Fare updated', body: `${s.id}: ${t.replace(/^Fare (set|changed): /, '')}.` };
     }
     if (t.startsWith('Payment received: ')) return { ...n, title: 'Payment received', body: `${s.id}: ${t.replace('Payment received: ', '')}. Thank you!` };
-    if (t === 'Cancelled by you') return { ...n, title: 'Booking cancelled', body: `You cancelled ${s.id}.` };
-    if (t.startsWith('Cancelled')) return { ...n, title: 'Booking cancelled', body: `${s.id} was cancelled by TAC.` };
+    if (t.startsWith('Cancelled')) {
+      const why = t.includes(': ') ? t.slice(t.indexOf(': ') + 2) : '';
+      return { ...n, title: 'Booking cancelled', body: t.startsWith('Cancelled by you')
+        ? `You cancelled ${s.id}${why ? ': ' + why : ''}.` : `${s.id} was cancelled by TAC${why ? '. Reason: ' + why : ''}.` };
+    }
     return null;
   }
   const notifications = () => [
@@ -808,14 +818,28 @@
       ['Out for delivery', mine ? `Nearing ${s.to}` : `Local hub, ${s.to}`],
       ['Delivered', mine ? s.to : `Your address, ${s.to}`],
     ];
-    if (s.status === 'cancelled') events.splice(1, events.length - 1, ['Cancelled', 'This booking was cancelled']);
+    if (s.status === 'cancelled') {
+      const byYou = /^Cancelled by you/.test([...(s.history || [])].reverse().find(h => /^Cancelled/.test(h.text))?.text || '');
+      events.splice(1, events.length - 1, ['Cancelled',
+        `${byYou ? 'You cancelled this booking' : 'TAC cancelled this booking'}${s.cancelReason ? ': ' + s.cancelReason : ''}`]);
+    }
     // Actions on the client's own bookings, and a rating once delivered.
     const actions = mine ? `
       <div class="tactions">
         ${s.status === 'booked' && !s.paidAt ? `<button class="bbtn secondary danger" data-cancel="${esc(s.id)}">Cancel booking</button>` : ''}
         <button class="bbtn secondary" data-again="${esc(s.id)}">Book again</button>
       </div>
-      ${s.status === 'booked' && !s.paidAt ? '<p class="tnote">Free cancellation until the vehicle picks up your goods.</p>' : ''}` : '';
+      ${s.status === 'booked' && !s.paidAt ? `<p class="tnote">Free cancellation until the vehicle picks up your goods.</p>
+      <div class="cancel-box" id="cancel-box" hidden>
+        <p class="cx-q">Why are you cancelling? <span>Optional</span></p>
+        <div class="pills" role="radiogroup" aria-label="Reason">${CANCEL_REASONS.map(x =>
+          `<button type="button" role="radio" aria-checked="false" data-cx="${esc(x)}">${esc(x)}</button>`).join('')}</div>
+        <textarea id="cx-text" class="textarea" rows="2" maxlength="200" placeholder="Tell us why" hidden></textarea>
+        <div class="tactions">
+          <button class="bbtn secondary danger" data-cx-go="${esc(s.id)}">Yes, cancel</button>
+          <button class="bbtn secondary" data-cx-keep>Keep booking</button>
+        </div>
+      </div>` : ''}` : '';
     // Final fare once TAC sets it from the actual distance, and whether it's paid.
     const fareBox = mine && s.fare && s.status !== 'cancelled' ? `
       <div class="farebox ${s.paidAt ? 'paid' : ''}">
@@ -878,17 +902,46 @@
     if (r.ok) {
       setShipments(SHIPMENTS.map(s => (s.id === body.id ? r.data.booking : s)));
       renderAll();
-    } else if (r.status === 409) refreshAll();
+    } else if (r.status === 409) {
+      if (r.data?.message) toast(r.data.message);
+      refreshAll();
+    } else if (r.status === 422) toast(Object.values(r.data?.fields || {})[0] || 'Please check and try again.');
     return r.ok;
   }
 
   document.addEventListener('click', async e => {
+    // Cancel: open the reason box, pick a reason (optional), then confirm.
     const cancel = e.target.closest('[data-cancel]');
     if (cancel) {
-      const id = cancel.dataset.cancel;
-      if (!confirm(`Cancel ${id}? There is no charge before pickup.`)) return;
-      cancel.disabled = true;
-      if (await changeBooking({ id, action: 'cancel' })) toast(`${id} cancelled`);
+      const box = $('cancel-box');
+      box.hidden = false;
+      cancel.hidden = true;
+      box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      return;
+    }
+    if (e.target.closest('[data-cx-keep]')) {
+      $('cancel-box').hidden = true;
+      const c = document.querySelector('[data-cancel]');
+      if (c) c.hidden = false;
+      return;
+    }
+    const cx = e.target.closest('[data-cx]');
+    if (cx) {
+      const on = cx.getAttribute('aria-checked') !== 'true';
+      cx.parentElement.querySelectorAll('[data-cx]').forEach(b => b.setAttribute('aria-checked', b === cx && on));
+      $('cx-text').hidden = !(on && cx.dataset.cx === 'Other');
+      if (!$('cx-text').hidden) $('cx-text').focus();
+      return;
+    }
+    const go = e.target.closest('[data-cx-go]');
+    if (go) {
+      const id = go.dataset.cxGo;
+      const reason = document.querySelector('#cancel-box [data-cx][aria-checked="true"]')?.dataset.cx || '';
+      const reasonText = $('cx-text').value.trim();
+      if (reason === 'Other' && reasonText.length < 3) { $('cx-text').focus(); return toast('Write the reason, or choose another one'); }
+      go.disabled = true;
+      if (await changeBooking({ id, action: 'cancel', reason, reasonText })) toast(`${id} cancelled`);
+      else go.disabled = false;
       return;
     }
     const again = e.target.closest('[data-again]');

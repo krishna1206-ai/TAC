@@ -11,6 +11,9 @@ const GOODS = ['Textiles', 'Electronics', 'Furniture', 'Food items', 'Machinery'
 const SLOTS = ['8 – 11 AM', '11 AM – 2 PM', '2 – 5 PM', '5 – 8 PM'];
 const PAYMENTS = ['Cash', 'UPI', 'Card'];
 const HELP_FEE = 300;
+// Why a booking was cancelled. TAC must give one; the client may.
+const CANCEL_REASONS_TAC = ['No vehicle available', 'Client asked to cancel', 'Area not served', 'Duplicate booking', 'Other'];
+const CANCEL_REASONS_CLIENT = ['Plans changed', 'Booked by mistake', 'Found another vehicle', 'Price too high', 'Other'];
 const TICKET_TOPICS = ['Booking', 'Payment', 'Delivery issue', 'Other'];
 const ADDRESS_LABELS = ['Home', 'Shop', 'Warehouse', 'Office', 'Other'];
 
@@ -29,6 +32,6 @@ const normLogin = v => {
 };
 
 module.exports = {
-  VEHICLES, GOODS, SLOTS, PAYMENTS, HELP_FEE, TICKET_TOPICS, ADDRESS_LABELS, PROGRESS,
+  VEHICLES, GOODS, SLOTS, PAYMENTS, HELP_FEE, CANCEL_REASONS_TAC, CANCEL_REASONS_CLIENT, TICKET_TOPICS, ADDRESS_LABELS, PROGRESS,
   fmtKg, isEmail, isPhone, normPlate, isPlate, normLogin,
 };

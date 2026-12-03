@@ -142,6 +142,8 @@
   .paid-box strong { color:var(--success); }
   .paid-box .btn { margin-left:auto; }
   .due { color:var(--amber); }
+  .cancel-box { margin-top:14px; padding:14px; border:1px solid color-mix(in srgb, var(--error) 40%, transparent); border-radius:14px; background:color-mix(in srgb, var(--error) 6%, transparent); }
+  .cancel-box[hidden] { display:none; }
   .history { list-style:none; }
   .history li { display:flex; gap:12px; padding-bottom:14px; position:relative; }
   .history li::before { content:""; width:10px; height:10px; border-radius:50%; background:var(--orange); margin-top:4px; flex:none; }
@@ -367,6 +369,7 @@ const VEHICLE_CAP = { mini: 750, pickup: 1500, truck14: 4000, truck19: 9000, con
 const GOODS = ['Textiles', 'Electronics', 'Furniture', 'Food items', 'Machinery', 'Other'];
 const SLOTS = ['8 – 11 AM', '11 AM – 2 PM', '2 – 5 PM', '5 – 8 PM'];
 const PAYMENTS = ['Cash', 'UPI', 'Card'];
+const CANCEL_REASONS = ['No vehicle available', 'Client asked to cancel', 'Area not served', 'Duplicate booking', 'Other']; // same as the server
 
 let CLIENTS = []; // client accounts, newest first
 let TICKETS = []; // support requests, newest first
@@ -443,7 +446,7 @@ const fareFor = (b, km) => estimate(b) + (VEHICLES[b.vehicleId]?.perKm || 0) * k
 /** Delivered (or paid in advance) and the money is still to come. */
 const toCollect = b => b.status === 'delivered' && !b.paidAt;
 /** Small payment line under the status: "Paid ₹2,200", "Due ₹2,200" or "Fare not set". */
-const payLine = b => b.status === 'cancelled' ? ''
+const payLine = b => b.status === 'cancelled' ? (b.cancelReason ? `<span class="sm">${esc(b.cancelReason)}</span>` : '')
   : b.paidAt ? `<span class="sm" style="color:var(--success)">Paid ${rs(b.fare)}</span>`
   : b.fare ? `<span class="sm due">Due ${rs(b.fare)}</span>`
   : b.status === 'delivered' ? '<span class="sm due">Fare not set</span>' : '';
@@ -810,9 +813,20 @@ function openDrawer(id) {
         ${['new', 'accepted', 'assigned'].includes(st) && !b.paidAt ? '<button class="btn danger" id="dr-cancel">Cancel booking</button>' : ''}
         ${st === 'cancelled' || st === 'delivered' ? '<button class="btn danger" id="dr-delete">Delete booking</button>' : ''}
         ${st === 'delivered' ? '<p class="muted">Trip complete.</p>' : ''}
-        ${st === 'cancelled' ? `<p class="muted">Cancelled${cancelledBy(b)}. Accept again to bring it back, then assign a driver.${
+        ${st === 'cancelled' ? `<p class="muted">Cancelled${cancelledBy(b)}${b.cancelReason ? `: <strong style="color:#fff">${esc(b.cancelReason)}</strong>` : ''}.
+          Accept again to bring it back, then assign a driver.${
           b.pickupDate && b.pickupDate < ymd(0) ? ' Its pickup day has passed, so edit the date after accepting.' : ''}</p>` : ''}
       </div>
+      <form id="cancel-form" class="cancel-box" novalidate hidden>
+        <h3 style="margin-top:0">Why are you cancelling?</h3>
+        <div class="fare-row"><label>Reason<select id="cx-reason"><option value="">Choose a reason…</option>${options(CANCEL_REASONS, '')}</select></label></div>
+        <div class="fare-row" id="cx-other" style="margin-top:10px;display:none"><label>Write the reason<input id="cx-text" maxlength="200" placeholder="e.g. Road closed for repairs"></label></div>
+        <p class="hint">The client sees this reason.</p>
+        <div class="actions" style="margin-top:12px">
+          <button class="btn danger" type="submit">Cancel booking</button>
+          <button class="btn" type="button" id="cx-keep">Keep booking</button>
+        </div>
+      </form>
 
       <h3>History</h3>
       <ul class="history">${[...b.history].reverse().map(h => `<li><div>${esc(h.text)}<time>${clock(h.at)}</time></div></li>`).join('')}</ul>
@@ -876,8 +890,31 @@ function openDrawer(id) {
   });
   $('dr-edit')?.addEventListener('click', () => openBookingForm(id));
   $('dr-delete')?.addEventListener('click', () => deleteBooking(id));
+  // Cancelling asks for a reason (the client sees it).
+  const cx = $('cancel-form');
   $('dr-cancel')?.addEventListener('click', () => {
-    if (confirm(`Cancel ${id}? The client will see it as cancelled.`)) update({ action: 'cancel' }, 'Cancelled by admin');
+    cx.hidden = false;
+    $('dr-cancel').hidden = true;
+    $('cx-reason').focus();
+    cx.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  });
+  $('cx-keep').addEventListener('click', () => {
+    cx.hidden = true;
+    cx.reset();
+    $('cx-other').style.display = 'none';
+    if ($('dr-cancel')) $('dr-cancel').hidden = false;
+  });
+  $('cx-reason').addEventListener('change', () => {
+    $('cx-reason').removeAttribute('aria-invalid');
+    $('cx-other').style.display = $('cx-reason').value === 'Other' ? '' : 'none';
+    if ($('cx-reason').value === 'Other') $('cx-text').focus();
+  });
+  cx.addEventListener('submit', e => {
+    e.preventDefault();
+    const reason = $('cx-reason').value, reasonText = $('cx-text').value.trim();
+    if (!reason) { $('cx-reason').setAttribute('aria-invalid', 'true'); $('cx-reason').focus(); return toast('Choose why you are cancelling'); }
+    if (reason === 'Other' && reasonText.length < 3) { $('cx-text').setAttribute('aria-invalid', 'true'); $('cx-text').focus(); return toast('Write the reason'); }
+    update({ action: 'cancel', reason, reasonText }, 'Cancelled: ' + (reason === 'Other' ? reasonText : reason));
   });
   document.querySelector('.drawer .x').focus();
 }
@@ -885,7 +922,7 @@ function openDrawer(id) {
 function cancelledBy(b) {
   const last = [...b.history].reverse().find(h => /^Cancelled/.test(h.text));
   if (!last) return '';
-  return /admin|TAC/.test(last.text) ? ' by TAC' : ' by the client';
+  return /^Cancelled by (admin|TAC)/.test(last.text) ? ' by TAC' : ' by the client';
 }
 function closeDrawer() { openId = null; $('drawer-root').innerHTML = ''; }
 document.addEventListener('click', e => {
@@ -1241,8 +1278,8 @@ async function poll() {
     const added = await loadData();
     if (!added || JSON.stringify([BOOKINGS, DRIVERS]) === before) return;
     // Don't redraw an open form (it would lose what's typed). The fare form only counts once typed in.
-    const form = $('drawer-root').querySelector('form');
-    if (form && (form.id !== 'fare-form' || form.dataset.dirty)) return renderOverview();
+    const busy = [...$('drawer-root').querySelectorAll('form')].some(f => !f.hidden && (f.id !== 'fare-form' || f.dataset.dirty));
+    if (busy) return renderOverview();
     renderAll(added[0]?.id);
     if (added.length) toast(added.length === 1 ? `New booking ${added[0].id} from ${added[0].client}` : `${added.length} new bookings`);
     if (openId) openDrawer(openId);

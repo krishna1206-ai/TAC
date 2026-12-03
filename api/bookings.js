@@ -1,10 +1,11 @@
 // The signed-in client's vehicle bookings.
 //   GET   /api/bookings                 -> { bookings: [...] } newest first
 //   POST  /api/bookings  { pickup, drop, weightKg, goods, vehicleId, dayOffset, slot, payment, helper }
-//   PATCH /api/bookings  { id, action: 'cancel' }
+//   PATCH /api/bookings  { id, action: 'cancel', reason?, reasonText? }
 //   PATCH /api/bookings  { id, action: 'rate', stars, comment }
 const { route, fail, str } = require('./_lib/app');
-const { SELECT, forClient, parseHistory, tripFields, insertBooking } = require('./_lib/bookings');
+const { SELECT, forClient, parseHistory, tripFields, insertBooking, cancelReason } = require('./_lib/bookings');
+const { CANCEL_REASONS_CLIENT } = require('./_lib/catalog');
 
 async function one(db, userId, id) {
   const [r] = await db(`${SELECT} WHERE b.id = $1 AND b.user_id = $2`, [id, userId]);
@@ -28,12 +29,13 @@ async function change({ db, userId, body }) {
   if (body.action === 'cancel') {
     if (r.status !== 'booked') fail(409, 'cannot_cancel', { message: 'This booking can no longer be cancelled.' });
     if (r.paid_at) fail(409, 'paid', { message: 'This booking is already paid. Please contact TAC to cancel it.' });
-    history.push({ at: now, text: 'Cancelled by you' });
+    const reason = cancelReason(body, CANCEL_REASONS_CLIENT); // optional for the client
+    history.push({ at: now, text: reason ? 'Cancelled by you: ' + reason : 'Cancelled by you' });
     // Only if still "booked" and unpaid (the admin may have just changed it).
     const done = await db(
-      `UPDATE bookings SET status = 'cancelled', driver_id = NULL, history = $1, updated_at = $2
+      `UPDATE bookings SET status = 'cancelled', driver_id = NULL, cancel_reason = $5, history = $1, updated_at = $2
        WHERE id = $3 AND user_id = $4 AND status = 'booked' AND paid_at IS NULL RETURNING id`,
-      [JSON.stringify(history), now, id, userId],
+      [JSON.stringify(history), now, id, userId, reason || null],
     );
     if (!done.length) fail(409, 'cannot_cancel', { message: 'This booking can no longer be cancelled.' });
   } else if (body.action === 'rate') {
