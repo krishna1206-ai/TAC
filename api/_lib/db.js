@@ -201,6 +201,11 @@ const SCHEMA = [
     created_at BIGINT NOT NULL
   )`,
   `CREATE INDEX IF NOT EXISTS tickets_user ON tickets (user_id)`,
+  // Small site settings, e.g. the admin password set from the panel.
+  `CREATE TABLE IF NOT EXISTS settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  )`,
 ];
 
 // Fictional starter drivers, added once when the drivers table is empty.
@@ -213,7 +218,7 @@ const STARTER_DRIVERS = [
   ['d6', 'Manoj Kumar', '+91 90000 00006', 'container32', 'GJ 06 JK 9090', 98],
 ];
 
-const TABLES = ['users', 'addresses', 'drivers', 'bookings', 'tickets'];
+const TABLES = ['users', 'addresses', 'drivers', 'bookings', 'tickets', 'settings'];
 
 // Columns added after the first release. Added to existing databases on start-up.
 const ADDED_COLUMNS = [

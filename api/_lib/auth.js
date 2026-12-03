@@ -163,10 +163,15 @@ async function readJson(req) {
   return raw ? JSON.parse(raw) : {};
 }
 
+/** The signed-in admin's session ({ sub: email, iat, exp }), or null. */
+function adminSession(req, config) {
+  const payload = verifyToken(getCookie(req, COOKIE), config.secret);
+  return payload && payload.role !== 'client' && safeEqual(payload.sub, config.email) ? payload : null;
+}
 /** The signed-in admin's email, or null. */
 function currentAdmin(req, config) {
-  const payload = verifyToken(getCookie(req, COOKIE), config.secret);
-  return payload && payload.role !== 'client' && safeEqual(payload.sub, config.email) ? payload.sub : null;
+  const s = adminSession(req, config);
+  return s ? s.sub : null;
 }
 
 /* ---------------- client (receiver) sessions ---------------- */
@@ -223,6 +228,7 @@ module.exports = {
   sameOrigin,
   send,
   readJson,
+  adminSession,
   currentAdmin,
   CLIENT_COOKIE,
   CLIENT_SECONDS,

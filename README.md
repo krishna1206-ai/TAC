@@ -123,5 +123,10 @@ Supabase's public REST API can't read them. The server uses the `pg` driver from
 **Other settings** (Vercel → Settings → Environment Variables): `ADMIN_EMAIL`,
 `ADMIN_PASSWORD_HASH` and `SESSION_SECRET`. To set them, run `node scripts/setup-admin-on-vercel.js`.
 
+The admin can change the password in the panel (**Change password** under their name).
+The new one is stored in the database (`settings` table) and signs out other admin
+sessions. It applies only while `ADMIN_PASSWORD_HASH` is unchanged, so running the setup
+script again (and redeploying) is the way back in after a forgotten password.
+
 **Locally**, without `DATABASE_URL`, the API uses Node's built-in SQLite in `.data/tac.db`
 (git-ignored). `npm test` runs the API tests on an in-memory database.

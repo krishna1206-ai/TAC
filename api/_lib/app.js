@@ -10,6 +10,7 @@
 // Throw fail(status, error, extra) to stop with an error response.
 const auth = require('./auth');
 const { getDb, dbProblems } = require('./db');
+const adminPassword = require('./adminPassword');
 
 class HttpError extends Error {
   constructor(status, body) {
@@ -48,9 +49,10 @@ function route(handlers) {
 
       const ctx = { req, res, query: query(req), body: {} };
       if (kind === 'admin') {
-        const config = auth.getConfig();
-        ctx.adminEmail = auth.currentAdmin(req, config);
-        if (!ctx.adminEmail) fail(401, 'not_signed_in');
+        ctx.config = auth.getConfig();
+        ctx.adminSession = auth.adminSession(req, ctx.config);
+        if (!ctx.adminSession) fail(401, 'not_signed_in');
+        ctx.adminEmail = ctx.adminSession.sub;
       } else if (kind === 'client') {
         ctx.session = auth.clientSession(req, process.env.SESSION_SECRET);
         if (!ctx.session) fail(401, 'not_signed_in');
@@ -65,6 +67,13 @@ function route(handlers) {
         if (typeof ctx.body !== 'object' || Array.isArray(ctx.body)) fail(400, 'bad_request');
       }
       ctx.db = await getDb();
+      if (ctx.adminSession) {
+        // Sessions made before the admin password was last changed are signed out.
+        ctx.adminPassword = await adminPassword.effective(ctx.db, ctx.config);
+        if (ctx.adminSession.iat < Math.floor(ctx.adminPassword.changedAt / 1000)) {
+          return auth.send(res, 401, { error: 'not_signed_in' }, { 'Set-Cookie': auth.clearCookie(req) });
+        }
+      }
       if (ctx.session) {
         // The account must still exist, and the session must be newer than the
         // last password change (an admin reset signs the client out everywhere).

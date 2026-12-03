@@ -55,6 +55,9 @@
   aside .me strong { display:block; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   aside .me button { border:0; background:none; color:var(--subtle); font-size:12px; padding:0; }
   aside .me button:hover { color:var(--error); }
+  aside .me #me-account:hover { color:var(--orange); }
+  .me-links { display:flex; gap:12px; }
+  .me-links .narrow { display:none; }
 
   main { min-width:0; padding:28px 32px 48px; }
   .top { display:flex; align-items:center; gap:16px; margin-bottom:24px; flex-wrap:wrap; }
@@ -239,6 +242,11 @@
     aside .me strong { display:none; }
     aside .me button { display:flex; flex-direction:column; align-items:center; gap:3px; font-size:11px; font-weight:600; color:var(--muted); }
     aside .me button::before { content:"⎋"; font-size:18px; line-height:20px; }
+    /* On phones: one "Account" item (change password and sign out are in its panel). */
+    aside .me #logout { display:none; }
+    aside .me #me-account::before { content:"⚙"; }
+    .me-links .wide { display:none; }
+    .me-links .narrow { display:inline; }
     main { padding:20px 16px 96px; }
     .top .demo { margin-left:0; }
     .toast { left:16px; right:16px; bottom:84px; max-width:none; }
@@ -310,7 +318,8 @@
       <svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.8 7L4 20l1.1-4.6A8 8 0 1 1 21 12z"/></svg>Support<span class="count" id="support-count" hidden></span></button>
     <button class="nav-btn" data-page="reports">
       <svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Reports</button>
-    <div class="me"><span class="avatar" id="me-avatar">A</span><div><strong id="me-name">Admin</strong><button id="logout">Sign out</button></div></div>
+    <div class="me"><span class="avatar" id="me-avatar">A</span><div><strong id="me-name">Admin</strong>
+      <div class="me-links"><button id="me-account"><span class="wide">Change password</span><span class="narrow">Account</span></button><button id="logout">Sign out</button></div></div></div>
   </aside>
 
   <main>
@@ -528,7 +537,9 @@ const LOGIN_ERRORS = {
 const notSetUpMessage = data =>
   LOGIN_ERRORS[503] + (data && data.problems && data.problems.length ? '\n\nTo fix:\n• ' + data.problems.join('\n• ') : '');
 
+let ADMIN_EMAIL = '';
 async function showApp(email) {
+  ADMIN_EMAIL = email;
   $('login').hidden = true;
   $('app').hidden = false;
   const name = email.split('@')[0].split(/[._-]+/).filter(Boolean).map(w => w[0].toUpperCase() + w.slice(1)).join(' ') || 'Admin';
@@ -583,11 +594,58 @@ $('login-form').addEventListener('submit', async e => {
   }
 });
 
-$('logout').addEventListener('click', async () => {
+async function signOut() {
   try { await api('/api/admin/logout', { method: 'POST' }); } catch {}
   location.hash = '';
   showLogin();
-});
+}
+$('logout').addEventListener('click', signOut);
+$('me-account').addEventListener('click', () => openAccount());
+
+/* ---------------- account: change password ---------------- */
+function openAccount() {
+  openId = null;
+  $('drawer-root').innerHTML = `
+    <div class="scrim" data-close></div>
+    <div class="drawer" role="dialog" aria-modal="true" aria-labelledby="ac-title">
+      <header><h2 id="ac-title">Your account</h2><button class="x" data-close aria-label="Close">✕</button></header>
+      <p class="muted">Signed in as ${esc(ADMIN_EMAIL)}</p>
+      <h3>Change password</h3>
+      <form id="pw-form" novalidate>
+        <input type="email" autocomplete="username" value="${esc(ADMIN_EMAIL)}" hidden>
+        ${dfield('pw-cur', 'Current password', '<input id="pw-cur" type="password" autocomplete="current-password" maxlength="200">', 'currentPassword')}
+        ${dfield('pw-new', 'New password', '<input id="pw-new" type="password" autocomplete="new-password" maxlength="200">', 'newPassword')}
+        ${dfield('pw-again', 'Repeat the new password', '<input id="pw-again" type="password" autocomplete="new-password" maxlength="200">', 'again')}
+        <p class="hint">At least 12 characters. Changing it signs the admin panel out on all your other devices.</p>
+        <div class="actions" style="margin-top:14px"><button class="btn primary" type="submit">Save new password</button></div>
+      </form>
+      <h3>Forgot the password?</h3>
+      <p class="muted">On your computer, run <code>node scripts/setup-admin-on-vercel.js</code> in the project folder, then redeploy on Vercel.
+        The password you set there replaces the one set here.</p>
+      <h3>Sign out</h3>
+      <div class="actions"><button class="btn danger" type="button" id="ac-signout">Sign out</button></div>
+    </div>`;
+  const form = $('pw-form');
+  form.addEventListener('submit', async e => {
+    e.preventDefault();
+    const currentPassword = $('pw-cur').value, newPassword = $('pw-new').value;
+    const errs = {
+      currentPassword: currentPassword ? '' : 'Enter your current password',
+      newPassword: newPassword.length < 12 ? 'Use at least 12 characters' : newPassword === currentPassword ? 'Choose a password different from the current one' : '',
+      again: newPassword && $('pw-again').value !== newPassword ? "The two new passwords don't match" : '',
+    };
+    if (Object.values(errs).some(Boolean)) return showFieldErrors(form, errs);
+    showFieldErrors(form, {});
+    busyButton(form, true);
+    const r = await adminCall('/api/admin/me', 'PATCH', { currentPassword, newPassword });
+    busyButton(form, false);
+    if (!r.ok) return showFieldErrors(form, r.data.fields);
+    closeDrawer();
+    toast('Password changed. Other devices are signed out.');
+  });
+  $('ac-signout').addEventListener('click', signOut);
+  $('pw-cur').focus();
+}
 
 /* ---------------- navigation ---------------- */
 const PAGES = { overview: 'Overview', bookings: 'Bookings', schedule: 'Pickup schedule', reports: 'Reports', drivers: 'Drivers', clients: 'Clients', support: 'Support' };
