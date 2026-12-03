@@ -165,6 +165,17 @@
                   font-size:16px; font-family:inherit; padding:0 16px; outline:0; }
   .bfield input:focus { border-color:var(--orange); }
   .bfield.invalid input { border-color:var(--error); }
+  .place { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:8px; }
+  .place [hidden] { display:none; }
+  .bfield select { width:100%; min-width:0; height:52px; border-radius:14px; border:1px solid var(--ring); background:var(--field); color:#fff;
+                   font-size:16px; font-family:inherit; padding:0 34px 0 14px; outline:0; appearance:none; cursor:pointer;
+                   background-image:linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+                   background-position:calc(100% - 18px) 23px, calc(100% - 13px) 23px; background-size:5px 5px; background-repeat:no-repeat;
+                   text-overflow:ellipsis; }
+  .bfield select:focus { border-color:var(--orange); }
+  .bfield select.empty { color:var(--subtle); }
+  .bfield select option { color:#fff; background:var(--field); }
+  .bfield .place .bad { border-color:var(--error); }
   .berr { color:var(--error); font-size:12px; margin-top:6px; }
   .berr:empty { display:none; }
   .pills { display:flex; flex-wrap:wrap; gap:8px; }
@@ -363,12 +374,24 @@
         <p class="sub">Tell us where, when and what. We'll handle the rest.</p>
 
         <h3 class="bsec">Route</h3>
-        <div class="bfield" data-b="pickup"><label for="b-pickup">Pickup address</label>
-          <input id="b-pickup" placeholder="e.g. Ring Road, Surat" autocomplete="off"><p class="berr"></p>
-          <div class="addr-chips" data-for="b-pickup"></div></div>
-        <div class="bfield" data-b="drop"><label for="b-drop">Drop address</label>
-          <input id="b-drop" placeholder="e.g. GIDC, Ankleshwar" autocomplete="off"><p class="berr"></p>
-          <div class="addr-chips" data-for="b-drop"></div></div>
+        <div class="bfield" data-b="pickup"><label for="b-pickup-city">Pickup address</label>
+          <div class="place">
+            <select id="b-pickup-city" aria-label="Pickup city"></select>
+            <select id="b-pickup-area" aria-label="Pickup area"></select>
+            <input id="b-pickup-cityx" placeholder="City name" maxlength="40" aria-label="Pickup city name" hidden>
+            <input id="b-pickup-areax" placeholder="Area name" maxlength="50" aria-label="Pickup area name" hidden>
+          </div>
+          <input id="b-pickup" placeholder="Building, street, landmark" autocomplete="off" maxlength="120" aria-label="Pickup building, street, landmark"><p class="berr"></p>
+          <div class="addr-chips" data-for="pickup"></div></div>
+        <div class="bfield" data-b="drop"><label for="b-drop-city">Drop address</label>
+          <div class="place">
+            <select id="b-drop-city" aria-label="Drop city"></select>
+            <select id="b-drop-area" aria-label="Drop area"></select>
+            <input id="b-drop-cityx" placeholder="City name" maxlength="40" aria-label="Drop city name" hidden>
+            <input id="b-drop-areax" placeholder="Area name" maxlength="50" aria-label="Drop area name" hidden>
+          </div>
+          <input id="b-drop" placeholder="Building, street, landmark" autocomplete="off" maxlength="120" aria-label="Drop building, street, landmark"><p class="berr"></p>
+          <div class="addr-chips" data-for="drop"></div></div>
 
         <h3 class="bsec">Pickup time</h3>
         <div class="pills" id="b-days" role="radiogroup" aria-label="Day"></div>
@@ -1028,11 +1051,105 @@
     pills($('b-goods'), GOODS, 'goods'); pills($('b-pay'), PAYS, 'pay');
     document.querySelectorAll('#book-form .invalid').forEach(f => f.classList.remove('invalid'));
     document.querySelectorAll('#book-form .berr').forEach(e => (e.textContent = ''));
+    setPlace('pickup', '');
+    setPlace('drop', '');
     renderVehicles();
     renderAddrChips();
     $('book-form').hidden = false;
     $('book-done').hidden = true;
   }
+
+  // ---------- pickup / drop: city and area dropdowns + building/street ----------
+  // Cities and areas TAC serves. "Other" lets the client type any place.
+  const CITY_AREAS = {
+    Surat: ['Adajan', 'Althan', 'Athwa', 'Bhatar', 'Citylight', 'Hazira', 'Kamrej', 'Katargam', 'Kosad', 'Limbayat', 'Magdalla',
+      'Pal', 'Pandesara GIDC', 'Piplod', 'Ring Road', 'Sachin GIDC', 'Sarthana', 'Udhna', 'Varachha', 'Vesu'],
+    Navsari: ['Eru', 'Jalalpore', 'Kabilpore', 'Lunsikui', 'Navsari GIDC', 'Station Road', 'Vijalpore'],
+    Valsad: ['Abrama', 'Dharampur Road', 'Halar', 'Pardi', 'Tithal Road', 'Valsad GIDC'],
+    Vapi: ['Balitha', 'Chala', 'Chanod', 'Daman Road', 'Koparli Road', 'Vapi GIDC', 'Vapi Town'],
+    Silvassa: ['Dadra', 'Khadoli', 'Masat', 'Naroli', 'Silvassa Town'],
+    Bharuch: ['Bharuch GIDC', 'Dahej SEZ', 'Link Road', 'Shaktinagar', 'Station Road', 'Zadeshwar'],
+    Ankleshwar: ['Ankleshwar GIDC', 'Ankleshwar Town', 'Jhagadia GIDC', 'Old NH 8', 'Panoli GIDC'],
+    Vadodara: ['Alkapuri', 'Gotri', 'Makarpura GIDC', 'Manjalpur', 'Nandesari GIDC', 'Por GIDC', 'Sama', 'Waghodia Road'],
+    Ahmedabad: ['Aslali', 'Changodar', 'Maninagar', 'Naroda GIDC', 'Narol', 'Navrangpura', 'Odhav', 'Sanand GIDC', 'SG Highway', 'Vatva GIDC'],
+  };
+  const OTHER = '__other';
+  const opt = (v, t, sel) => `<option value="${esc(v)}"${sel ? ' selected' : ''}>${esc(t)}</option>`;
+  const pl = (side, part) => $(`b-${side}-${part}`);
+
+  function fillCities(side, city = '') {
+    pl(side, 'city').innerHTML = opt('', 'City', !city) + Object.keys(CITY_AREAS).map(c => opt(c, c, c === city)).join('')
+      + opt(OTHER, 'Other city', city === OTHER);
+    cityChanged(side);
+  }
+  function cityChanged(side, area = '') {
+    const city = pl(side, 'city').value, other = city === OTHER;
+    const areas = CITY_AREAS[city] || [];
+    pl(side, 'area').innerHTML = opt('', city ? 'Area' : 'Choose city first', !area) + areas.map(a => opt(a, a, a === area)).join('')
+      + (city ? opt(OTHER, 'Other area', area === OTHER) : '');
+    pl(side, 'area').disabled = !city;
+    pl(side, 'area').hidden = other;
+    pl(side, 'cityx').hidden = !other;
+    pl(side, 'areax').hidden = !(other || area === OTHER);
+    markEmpty(side);
+  }
+  function areaChanged(side) {
+    pl(side, 'areax').hidden = !(pl(side, 'city').value === OTHER || pl(side, 'area').value === OTHER);
+    if (!pl(side, 'areax').hidden && pl(side, 'area').value === OTHER) pl(side, 'areax').focus();
+    markEmpty(side);
+  }
+  const markEmpty = side => ['city', 'area'].forEach(p => pl(side, p).classList.toggle('empty', !pl(side, p).value));
+
+  /** "Building, Area, City" from the fields, or an error message. */
+  function placeOf(side) {
+    const name = side === 'pickup' ? 'pickup' : 'drop';
+    const cityV = pl(side, 'city').value;
+    const city = cityV === OTHER ? pl(side, 'cityx').value.trim() : cityV;
+    const areaV = cityV === OTHER ? OTHER : pl(side, 'area').value;
+    const area = areaV === OTHER ? pl(side, 'areax').value.trim() : areaV;
+    const line = $(`b-${side}`).value.trim();
+    const bad = !cityV || (cityV === OTHER && city.length < 2) ? ['city', `Choose the ${name} city`]
+      : !areaV || (areaV === OTHER && area.length < 2) ? ['area', `Choose the ${name} area`]
+      : line.length < 3 ? ['line', 'Enter the building, street or landmark'] : null;
+    return { text: [line, area, city].filter(Boolean).join(', '), bad };
+  }
+  function showPlaceError(side, bad) {
+    const map = { city: pl(side, 'city').value === OTHER ? 'cityx' : 'city', area: pl(side, 'city').value === OTHER || pl(side, 'area').value === OTHER ? 'areax' : 'area' };
+    document.querySelectorAll(`[data-b="${side}"] .bad`).forEach(x => x.classList.remove('bad'));
+    if (bad && bad[0] !== 'line') pl(side, map[bad[0]]).classList.add('bad');
+    const f = document.querySelector(`[data-b="${side}"]`);
+    f.querySelector('.berr').textContent = bad ? bad[1] : '';
+    $(`b-${side}`).style.borderColor = bad && bad[0] === 'line' ? 'var(--error)' : '';
+  }
+
+  /** Fills the fields from a full address such as "12 Shanti Nagar, Adajan, Surat". */
+  function setPlace(side, text) {
+    const parts = String(text || '').split(',').map(x => x.trim()).filter(Boolean);
+    const known = Object.keys(CITY_AREAS).find(c => c.toLowerCase() === (parts.at(-1) || '').toLowerCase());
+    let city = '', area = '', cityx = '', areax = '', line = parts.join(', ');
+    if (known && parts.length >= 2) {
+      city = known; parts.pop();
+      const a = CITY_AREAS[known].find(x => x.toLowerCase() === (parts.at(-1) || '').toLowerCase());
+      if (a) { area = a; parts.pop(); } else if (parts.length >= 2) { area = OTHER; areax = parts.pop(); }
+      line = parts.join(', ');
+    } else if (parts.length >= 3) {
+      city = OTHER; cityx = parts.pop(); areax = parts.pop(); line = parts.join(', ');
+    }
+    fillCities(side, city);
+    cityChanged(side, area);
+    pl(side, 'cityx').value = cityx;
+    pl(side, 'areax').value = areax;
+    $(`b-${side}`).value = line;
+    showPlaceError(side, null);
+  }
+
+  ['pickup', 'drop'].forEach(side => {
+    pl(side, 'city').addEventListener('change', () => { cityChanged(side); showPlaceError(side, null); if (pl(side, 'city').value === OTHER) pl(side, 'cityx').focus(); });
+    pl(side, 'area').addEventListener('change', () => { areaChanged(side); showPlaceError(side, null); });
+    ['cityx', 'areax'].forEach(p => pl(side, p).addEventListener('input', () => showPlaceError(side, null)));
+    $(`b-${side}`).addEventListener('input', () => showPlaceError(side, null));
+    fillCities(side);
+  });
 
   // Saved addresses as one-tap shortcuts under Pickup and Drop.
   function renderAddrChips() {
@@ -1043,14 +1160,14 @@
   }
   document.addEventListener('click', e => {
     const c = e.target.closest('[data-fill]');
-    if (c) { $(c.dataset.fill).value = c.dataset.line; bErr(c.dataset.fill === 'b-pickup' ? 'pickup' : 'drop', ''); }
+    if (c) setPlace(c.dataset.fill, c.dataset.line);
   });
 
   // "Book again": open the Book tab pre-filled from an earlier booking.
   function bookAgain(s) {
     resetBooking();
-    $('b-pickup').value = s.from;
-    $('b-drop').value = s.to;
+    setPlace('pickup', s.from);
+    setPlace('drop', s.to);
     if (s.weightKg) $('b-weight').value = s.weightKg;
     bk.goods = s.goods || '';
     bk.vehicle = s.vehicleId || '';
@@ -1069,15 +1186,16 @@
 
   $('book-form').addEventListener('submit', async e => {
     e.preventDefault();
-    const pickup = $('b-pickup').value.trim(), drop = $('b-drop').value.trim(), w = kg();
+    const from = placeOf('pickup'), to = placeOf('drop'), w = kg();
+    const pickup = from.text, drop = to.text;
     const v = VEHICLES.find(x => x.id === bk.vehicle);
-    bErr('pickup', pickup.length < 3 ? 'Enter the pickup address' : '');
-    bErr('drop', drop.length < 3 ? 'Enter the drop address' : '');
+    showPlaceError('pickup', from.bad);
+    showPlaceError('drop', to.bad);
     bErr('weight', !w ? 'Enter the approximate weight' : '');
     $('b-goods-err').textContent = bk.goods ? '' : 'Choose what you are sending';
     $('b-vehicle-err').textContent = !v ? 'Choose a vehicle'
       : w > v.cap ? `${v.name} carries up to ${fmtKg(v.cap)}. Choose a bigger vehicle.` : '';
-    if (pickup.length < 3 || drop.length < 3 || !w || !bk.goods || !v || w > v.cap) return;
+    if (from.bad || to.bad || !w || !bk.goods || !v || w > v.cap) return;
 
     const btn = $('b-submit');
     btn.disabled = true;
