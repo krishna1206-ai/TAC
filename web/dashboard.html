@@ -243,6 +243,9 @@
   .ticket + .ticket { border-top:1px solid var(--ring); }
   .ticket p { color:var(--muted); font-size:13px; margin-top:4px; }
   .ticket small { display:block; color:var(--orange); font-size:12px; font-weight:700; margin-top:6px; }
+  .ticket small.closed { color:var(--subtle); }
+  .treply { margin-top:8px; padding:8px 10px; border-left:3px solid var(--orange); background:rgba(255,122,47,.08); border-radius:8px; font-size:13px; line-height:1.45; }
+  .treply b { display:block; color:var(--orange); font-size:12px; margin-bottom:2px; }
 
   /* ---- notifications ---- */
   .notif-head { display:flex; align-items:flex-start; gap:12px; }
@@ -546,6 +549,7 @@
 
   let ME = { profile: { name: '', phone: '', email: '' }, instructions: '', notifReadAt: 0, createdAt: Date.now(), addresses: [] };
   const SHIPMENTS = []; // this client's bookings, newest first
+  let TICKETS = []; // this client's support requests (with TAC's replies)
   const setShipments = list => SHIPMENTS.splice(0, SHIPMENTS.length, ...list);
   const featured = () => SHIPMENTS.find(s => s.status === 'out') || SHIPMENTS.find(s => s.status === 'transit')
     || SHIPMENTS.find(s => s.status === 'booked') || SHIPMENTS[0];
@@ -717,6 +721,10 @@
   }
   const notifications = () => [
     ...SHIPMENTS.flatMap(s => (s.history || []).map((h, i) => notifFrom(s, h, i)).filter(Boolean)),
+    // TAC answered a support request.
+    ...TICKETS.filter(t => t.reply && t.repliedAt).map(t => ({
+      id: 'reply-' + t.id, at: t.repliedAt, title: 'TAC replied', body: `Request #${t.id} (${t.topic}): ${t.reply}`, help: true,
+    })),
     { id: 'welcome', at: ME.createdAt, title: 'Welcome to TAC', body: 'Book vehicles and track your deliveries, all in one place.' },
   ].sort((a, b) => b.at - a.at);
   const timeAgo = t => { const m = Math.round((Date.now() - t) / MIN); return m < 1 ? 'Just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
@@ -734,6 +742,7 @@
     $('notif-list').innerHTML = list.map(n => {
       const isNew = n.at > readAt;
       const inner = `<span class="ndot"></span><div class="grow"><div class="nt"><strong>${esc(n.title)}</strong><time>${timeAgo(n.at)}</time></div><p>${esc(n.body)}</p></div>`;
+      if (n.help) return `<button class="notif ${isNew ? 'new' : ''}" data-push="profile-help">${inner}</button>`;
       return n.shipmentId
         ? `<button class="notif ${isNew ? 'new' : ''}" data-open="${esc(n.shipmentId)}">${inner}</button>`
         : `<div class="notif ${isNew ? 'new' : ''}">${inner}</div>`;
@@ -832,12 +841,14 @@
   }
   // Fetch the latest bookings (the admin may have assigned a driver or moved a trip on).
   async function refreshAll() {
-    const r = await api('/api/bookings');
-    if (!r.ok) return;
+    const [r, t] = await Promise.all([api('/api/bookings'), api('/api/tickets')]);
+    if (!r.ok || !t.ok) return;
     // Don't re-draw if nothing changed (keeps a half-typed rating comment).
-    if (JSON.stringify(r.data.bookings) === JSON.stringify(SHIPMENTS)) return;
+    if (JSON.stringify([r.data.bookings, t.data.tickets]) === JSON.stringify([SHIPMENTS, TICKETS])) return;
     setShipments(r.data.bookings);
+    TICKETS = t.data.tickets;
     renderAll();
+    if (current === 'profile-help') renderTickets();
   }
   // Apply a server change to one booking and re-draw.
   async function changeBooking(body) {
@@ -1172,12 +1183,13 @@
   $('faq').innerHTML = FAQ.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('');
   const TOPICS = ['Booking', 'Payment', 'Delivery issue', 'Other'];
   let helpTopic = 'Booking', helpShip = 'None';
-  let TICKETS = [];
   function renderTickets() {
     const t = TICKETS;
     $('tickets').innerHTML = t.length ? `<p class="group">Your requests</p><div class="box">${t.map(x => `
       <div class="ticket"><strong>#${esc(x.id)} · ${esc(x.topic)}${x.shipmentId ? ' · ' + esc(x.shipmentId) : ''}</strong>
-        <p>${esc(x.message)}</p><small>Open · we'll reply soon</small></div>`).join('')}</div>` : '';
+        <p>${esc(x.message)}</p>
+        ${x.reply ? `<div class="treply"><b>TAC replied</b>${esc(x.reply)}</div>` : ''}
+        <small class="${x.status === 'closed' ? 'closed' : ''}">${x.status === 'closed' ? 'Closed' : x.reply ? 'Open · reply above' : "Open · we'll reply soon"}</small></div>`).join('')}</div>` : '';
   }
   ON_ENTER['profile-help'] = () => {
     choicePills($('help-topics'), TOPICS, helpTopic, v => (helpTopic = v));
@@ -1209,7 +1221,8 @@
   // ---------- start ----------
   // Load the signed-in client's details and bookings, then show the page.
   (async () => {
-    const [me, bookings] = await Promise.all([api('/api/me'), api('/api/bookings')]);
+    const [me, bookings, tickets] = await Promise.all([api('/api/me'), api('/api/bookings'), api('/api/tickets')]);
+    if (tickets.ok) TICKETS = tickets.data.tickets;
     if (!me.ok || !bookings.ok) {
       if (me.status !== 401 && bookings.status !== 401) $('views').insertAdjacentHTML('afterbegin',
         `<p class="notice" role="alert" style="margin:16px">Couldn't load your account. <a href="" style="color:#FF7A2F">Reload</a></p>`);

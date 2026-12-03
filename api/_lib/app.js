@@ -52,8 +52,9 @@ function route(handlers) {
         ctx.adminEmail = auth.currentAdmin(req, config);
         if (!ctx.adminEmail) fail(401, 'not_signed_in');
       } else if (kind === 'client') {
-        ctx.userId = auth.currentUserId(req, process.env.SESSION_SECRET);
-        if (!ctx.userId) fail(401, 'not_signed_in');
+        ctx.session = auth.clientSession(req, process.env.SESSION_SECRET);
+        if (!ctx.session) fail(401, 'not_signed_in');
+        ctx.userId = ctx.session.sub;
       }
       if (req.method !== 'GET') {
         try {
@@ -64,6 +65,15 @@ function route(handlers) {
         if (typeof ctx.body !== 'object' || Array.isArray(ctx.body)) fail(400, 'bad_request');
       }
       ctx.db = await getDb();
+      if (ctx.session) {
+        // The account must still exist, and the session must be newer than the
+        // last password change (an admin reset signs the client out everywhere).
+        const [u] = await ctx.db('SELECT pw_changed_at FROM users WHERE id = $1', [ctx.userId]);
+        // Compared in whole seconds, like the token's iat, so a log-in right after a reset stays valid.
+        if (!u || (u.pw_changed_at && Math.floor(Number(u.pw_changed_at) / 1000) > ctx.session.iat)) {
+          return auth.send(res, 401, { error: 'not_signed_in' }, { 'Set-Cookie': auth.clearClientCookie(req) });
+        }
+      }
       const out = await h.run(ctx);
       const [status, body, headers] = Array.isArray(out) ? out : [200, out];
       return auth.send(res, status, body, headers);

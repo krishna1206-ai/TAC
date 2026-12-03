@@ -1,6 +1,7 @@
 // Bookings: database rows -> what the client app and the admin panel see,
-// plus the status steps an admin can apply.
-const { VEHICLES, PROGRESS, fmtKg } = require('./catalog');
+// the trip details rules, and the status steps an admin can apply.
+const { str, check } = require('./app');
+const { VEHICLES, GOODS, SLOTS, PAYMENTS, PROGRESS, fmtKg } = require('./catalog');
 
 const parseHistory = h => {
   try {
@@ -55,14 +56,81 @@ function forClient(r) {
 
 /** The admin panel's booking shape. */
 function forAdmin(r) {
-  return { ...common(r), driverId: r.driver_id || undefined };
+  return {
+    ...common(r),
+    driverId: r.driver_id || undefined,
+    userId: r.user_id || undefined,
+    pickupDate: r.pickup_date || undefined,
+    slot: r.slot || undefined,
+  };
 }
 
+/* ---------------- dates (India time) ---------------- */
+
+const IST = 'Asia/Kolkata';
+/** "2026-12-04": the date in India `offset` days from now. */
+const istDate = (offset = 0, now = Date.now()) => new Date(now + offset * 864e5).toLocaleDateString('en-CA', { timeZone: IST });
+/** "Fri, 4 Dec" for "2026-12-04". */
+const dateLabel = ymd => new Date(`${ymd}T12:00:00+05:30`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', timeZone: IST });
 /** "Thu, 3 Dec" in India time, `offset` days from now. */
-function dayLabel(offset, now = Date.now()) {
-  return new Date(now + offset * 864e5).toLocaleDateString('en-IN', {
-    weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata',
+const dayLabel = (offset, now = Date.now()) => dateLabel(istDate(offset, now));
+const isYmd = s => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s));
+
+/**
+ * Checked trip details from a request body (422 with field messages if wrong).
+ * The day comes as `dayOffset` 0–2 (client app) or `date` YYYY-MM-DD up to 90
+ * days ahead (admin). `keepDate` lets an edit keep a date that has passed.
+ */
+function tripFields(body, { keepDate } = {}) {
+  const pickup = str(body, 'pickup', 200);
+  const drop = str(body, 'drop', 200);
+  const weightKg = Math.round(Number(body.weightKg));
+  const vehicleId = typeof body.vehicleId === 'string' && VEHICLES[body.vehicleId] ? body.vehicleId : '';
+  const v = VEHICLES[vehicleId];
+  const goods = GOODS.includes(body.goods) ? body.goods : '';
+  const slot = SLOTS.includes(body.slot) ? body.slot : '';
+
+  let pickupDate = '';
+  if (body.date !== undefined) {
+    const d = typeof body.date === 'string' ? body.date : '';
+    if (isYmd(d) && ((d >= istDate(0) && d <= istDate(90)) || d === keepDate)) pickupDate = d;
+  } else if ([0, 1, 2].includes(Number(body.dayOffset))) {
+    pickupDate = istDate(Number(body.dayOffset));
+  }
+
+  check({
+    pickup: pickup.length < 3 ? 'Enter the pickup address' : '',
+    drop: drop.length < 3 ? 'Enter the drop address' : '',
+    weight: !(weightKg > 0 && weightKg <= 100000) ? 'Enter the approximate weight' : '',
+    goods: !goods ? 'Choose what you are sending' : '',
+    vehicle: !v ? 'Choose a vehicle' : weightKg > v.cap ? `${v.name} carries up to ${fmtKg(v.cap)}. Choose a bigger vehicle.` : '',
+    when: !pickupDate || !slot ? 'Choose a day and time' : '',
   });
+  return {
+    pickup, drop, weightKg, goods, vehicleId, pickupDate, slot,
+    payment: PAYMENTS.includes(body.payment) ? body.payment : 'Cash',
+    helper: body.helper ? 1 : 0,
+    eta: `${dateLabel(pickupDate)}, ${slot}`, // e.g. "Fri, 4 Dec, 2 – 5 PM"
+  };
+}
+
+const crypto = require('crypto');
+/** Inserts a booking with a fresh TAC-B id (retrying on the rare clash); returns the id. */
+async function insertBooking(db, { userId, client, trip, instructions, text }) {
+  const now = Date.now();
+  for (let i = 0; i < 5; i++) {
+    const id = 'TAC-B' + crypto.randomInt(100000, 1000000);
+    const rows = await db(
+      `INSERT INTO bookings (id, user_id, client, from_addr, to_addr, vehicle_id, goods, weight_kg, helper, payment, eta,
+         pickup_date, slot, instructions, status, step, history, created_at, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 'booked', -1, $15, $16, $16)
+       ON CONFLICT (id) DO NOTHING RETURNING id`,
+      [id, userId || null, client, trip.pickup, trip.drop, trip.vehicleId, trip.goods, trip.weightKg, trip.helper, trip.payment,
+        trip.eta, trip.pickupDate, trip.slot, instructions || null, JSON.stringify([{ at: now, text }]), now],
+    );
+    if (rows.length) return id;
+  }
+  throw new Error('Could not create a booking id');
 }
 
 /** Admin stage of a booking (matches web/admin.html). */
@@ -81,4 +149,7 @@ const NEXT = {
   out: { status: 'delivered', step: 3, text: 'Delivered' },
 };
 
-module.exports = { SELECT, forClient, forAdmin, parseHistory, dayLabel, stage, isActiveStatus, NEXT };
+module.exports = {
+  SELECT, forClient, forAdmin, parseHistory, dayLabel, dateLabel, istDate, tripFields, insertBooking,
+  stage, isActiveStatus, NEXT,
+};

@@ -3,10 +3,13 @@
 //   PATCH /api/admin/bookings  { id, action: 'assign', driverId }
 //   PATCH /api/admin/bookings  { id, action: 'advance' }   next status step
 //   PATCH /api/admin/bookings  { id, action: 'cancel' }
+//   PATCH /api/admin/bookings  { id, action: 'edit', pickup, drop, weightKg, goods, vehicleId, date, slot, payment, helper, instructions, client }
+//   POST  /api/admin/bookings  { clientId | client, pickup, drop, weightKg, goods, vehicleId, date, slot, payment, helper, instructions }
+//   DELETE /api/admin/bookings?id=TAC-B123456   cancelled or delivered only
 // Each change only applies if the booking is still in the state the admin saw
 // (status, step and driver); otherwise 409 "changed" and the panel reloads.
 const { route, fail, str } = require('../_lib/app');
-const { SELECT, forAdmin, parseHistory, stage, NEXT } = require('../_lib/bookings');
+const { SELECT, forAdmin, parseHistory, stage, NEXT, tripFields, insertBooking } = require('../_lib/bookings');
 
 const ACTIVE = "b.status NOT IN ('delivered', 'cancelled')";
 
@@ -48,6 +51,26 @@ async function change({ db, body }) {
     set.status = 'cancelled';
     set.driver_id = null;
     history.push({ at: now, text: 'Cancelled by admin' });
+  } else if (body.action === 'edit') {
+    // Trip details can change until pickup. The old date is kept if not changed.
+    if (r.status !== 'booked') fail(409, 'cannot_edit', { message: 'Details can only be changed before pickup.' });
+    const t = tripFields(body, { keepDate: r.pickup_date });
+    Object.assign(set, {
+      from_addr: t.pickup, to_addr: t.drop, vehicle_id: t.vehicleId, goods: t.goods, weight_kg: t.weightKg,
+      helper: t.helper, payment: t.payment, eta: t.eta, pickup_date: t.pickupDate, slot: t.slot,
+      instructions: str(body, 'instructions', 300) || null,
+    });
+    if (!r.user_id) {
+      const client = str(body, 'client', 80);
+      if (client.length < 2) fail(422, 'invalid', { fields: { client: "Enter the client's name" } });
+      set.client = client;
+    }
+    history.push({ at: now, text: 'Details updated by TAC' });
+    // A driver with a different vehicle type can't do the new trip.
+    if (r.driver_id && t.vehicleId !== r.vehicle_id) {
+      set.driver_id = null;
+      history.push({ at: now, text: `Driver removed: ${r.driver_name} has a different vehicle` });
+    }
   } else {
     fail(400, 'bad_request');
   }
@@ -66,10 +89,42 @@ async function change({ db, body }) {
   return { booking: forAdmin(await one(db, id)) };
 }
 
+/** New booking made by TAC: for a registered client (they see it in their app) or a walk-in. */
+async function create({ db, body }) {
+  const trip = tripFields(body);
+  const clientId = str(body, 'clientId', 40);
+  let client, userId = null;
+  if (clientId) {
+    const [u] = await db('SELECT id, name, company FROM users WHERE id = $1', [clientId]);
+    if (!u) fail(422, 'invalid', { fields: { client: 'That client no longer exists' } });
+    userId = u.id;
+    client = u.company || u.name;
+  } else {
+    client = str(body, 'client', 80).replace(/\s+/g, ' ');
+    if (client.length < 2) fail(422, 'invalid', { fields: { client: "Choose a client or enter the walk-in client's name" } });
+  }
+  const id = await insertBooking(db, { userId, client, trip, instructions: str(body, 'instructions', 300), text: 'Booked by TAC' });
+  return [201, { booking: forAdmin(await one(db, id)) }];
+}
+
+/** Permanently delete a finished or cancelled booking. Active ones must be cancelled first. */
+async function remove({ db, query }) {
+  const r = await one(db, String(query.id || ''));
+  if (r.status !== 'cancelled' && r.status !== 'delivered') {
+    fail(409, 'active', { message: 'Cancel this booking first. Only cancelled or delivered bookings can be deleted.' });
+  }
+  await db("DELETE FROM bookings WHERE id = $1 AND status IN ('cancelled', 'delivered')", [r.id]);
+  // Support requests about it stay, without the link.
+  await db('UPDATE tickets SET shipment_id = NULL WHERE shipment_id = $1', [r.id]);
+  return { deleted: r.id };
+}
+
 module.exports = route({
   GET: {
     auth: 'admin',
     run: async ({ db }) => ({ bookings: (await db(`${SELECT} ORDER BY b.created_at DESC LIMIT 500`)).map(forAdmin) }),
   },
+  POST: { auth: 'admin', run: create },
   PATCH: { auth: 'admin', run: change },
+  DELETE: { auth: 'admin', run: remove },
 });

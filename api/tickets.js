@@ -7,6 +7,7 @@ const { TICKET_TOPICS } = require('./_lib/catalog');
 
 const shape = t => ({
   id: t.id, topic: t.topic, shipmentId: t.shipment_id || '', message: t.message, status: t.status, at: Number(t.created_at),
+  reply: t.reply || '', repliedAt: t.replied_at ? Number(t.replied_at) : null, // from TAC (admin panel)
 });
 
 module.exports = route({

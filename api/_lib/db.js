@@ -215,8 +215,27 @@ const STARTER_DRIVERS = [
 
 const TABLES = ['users', 'addresses', 'drivers', 'bookings', 'tickets'];
 
+// Columns added after the first release. Added to existing databases on start-up.
+const ADDED_COLUMNS = [
+  ['users', 'pw_changed_at', 'BIGINT'], // sessions issued before this are signed out
+  ['bookings', 'pickup_date', 'TEXT'], // YYYY-MM-DD (India time)
+  ['bookings', 'slot', 'TEXT'],
+  ['tickets', 'reply', 'TEXT'],
+  ['tickets', 'replied_at', 'BIGINT'],
+];
+
+async function addColumn(query, table, column, type) {
+  if (query.kind === 'sqlite') {
+    const cols = await query(`SELECT name FROM pragma_table_info('${table}')`);
+    if (!cols.some(c => c.name === column)) await query(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+  } else {
+    await query(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${column} ${type}`);
+  }
+}
+
 async function migrate(query) {
   for (const sql of SCHEMA) await query(sql);
+  for (const [t, c, type] of ADDED_COLUMNS) await addColumn(query, t, c, type);
   if (query.kind !== 'sqlite') {
     // Supabase serves tables in "public" through its REST API using the public
     // anon key. Row Level Security with no policies blocks all of that; this

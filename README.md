@@ -107,7 +107,9 @@ The website (`web/`) talks to the API in `api/`, which Vercel runs as serverless
 | `GET/POST/PATCH /api/bookings` | The client's bookings: book, cancel, rate |
 | `GET/POST /api/tickets` | Support requests |
 | `/api/admin/login`, `me`, `logout` | Admin sign-in |
-| `GET/PATCH /api/admin/bookings` | All bookings: assign a driver, next status, cancel |
+| `GET/POST/PATCH/DELETE /api/admin/bookings` | All bookings: create (for a client or a walk-in), edit before pickup, assign a driver, next status, cancel, delete when finished |
+| `GET/POST/PATCH/DELETE /api/admin/clients` | Client accounts: add, view, edit, reset password (signs them out), delete |
+| `GET/PATCH/DELETE /api/admin/tickets` | Support requests: reply, close or reopen, delete |
 | `GET/POST/PATCH/DELETE /api/admin/drivers` | Add, edit and remove drivers |
 
 **Database: Supabase (Postgres).** In the Vercel project, open **Storage**, connect

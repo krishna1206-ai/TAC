@@ -193,10 +193,16 @@ function clearClientCookie(req) {
   return `${CLIENT_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${isHttps(req) ? '; Secure' : ''}`;
 }
 
+/** The signed-in client's session { sub: userId, iat, exp }, or null. */
+function clientSession(req, secret) {
+  const payload = verifyToken(getCookie(req, CLIENT_COOKIE), secret);
+  return payload && payload.role === 'client' && typeof payload.sub === 'string' ? payload : null;
+}
+
 /** The signed-in client's user id, or null. */
 function currentUserId(req, secret) {
-  const payload = verifyToken(getCookie(req, CLIENT_COOKIE), secret);
-  return payload && payload.role === 'client' && typeof payload.sub === 'string' ? payload.sub : null;
+  const s = clientSession(req, secret);
+  return s ? s.sub : null;
 }
 
 module.exports = {
@@ -224,5 +230,6 @@ module.exports = {
   createClientSession,
   clientCookie,
   clearClientCookie,
+  clientSession,
   currentUserId,
 };

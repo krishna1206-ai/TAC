@@ -157,6 +157,29 @@
   .dfield input:focus, .dfield select:focus { border-color:var(--orange); }
   .dfield.invalid input, .dfield.invalid select { border-color:var(--error); }
   .dfield select:disabled { opacity:.6; }
+  .dfield textarea { width:100%; min-height:88px; border-radius:12px; border:1px solid var(--ring); background:var(--field); padding:10px 12px;
+                    outline:0; resize:vertical; font:inherit; color:inherit; line-height:1.45; }
+  .dfield textarea:focus { border-color:var(--orange); }
+  .dfield.invalid textarea { border-color:var(--error); }
+  .drow { display:grid; grid-template-columns:1fr 1fr; gap:0 12px; }
+  .check { display:flex; align-items:center; gap:10px; margin-top:16px; color:var(--muted); font-weight:600; cursor:pointer; }
+  .check input { width:18px; height:18px; accent-color:var(--orange); }
+  .drow .check { margin-top:38px; }
+  .linkish { background:none; border:0; color:var(--orange); font-weight:700; padding:0; text-align:left; }
+  .msg { background:var(--field); border:1px solid var(--ring); border-radius:14px; padding:12px 14px; line-height:1.5; white-space:pre-wrap; word-break:break-word; }
+  .plain { list-style:none; }
+  .plain li { padding:10px 0; border-top:1px solid var(--ring); }
+  .plain li:first-child { border-top:0; padding-top:0; }
+  .plain button { width:100%; display:flex; gap:10px; align-items:center; background:none; border:0; text-align:left; padding:0; }
+  .plain .grow { flex:1; min-width:0; }
+  .plain .sm { color:var(--muted); font-size:12px; display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .tickets { display:grid; gap:12px; }
+  .ticket { display:block; width:100%; background:var(--panel); border:1px solid var(--ring); border-radius:18px; padding:16px 18px; text-align:left; }
+  .ticket:hover { border-color:#36405c; }
+  .ticket .tk-top { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  .ticket .tk-top .sm { color:var(--muted); font-size:12px; margin-left:auto; }
+  .ticket p { margin-top:8px; color:#dfe3ee; line-height:1.45; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; word-break:break-word; }
+  .ticket .tk-reply { margin-top:10px; padding:8px 12px; border-left:3px solid var(--orange); background:var(--field); border-radius:8px; color:var(--muted); font-size:13px; }
   .derr { color:var(--error); font-size:12px; margin-top:4px; }
   .derr:empty { display:none; }
   .toast { position:fixed; right:24px; bottom:24px; z-index:20; background:var(--panel); border:1px solid var(--ring); border-left:3px solid var(--orange);
@@ -190,7 +213,8 @@
     table, tbody, tr, td { display:block; width:100%; }
     tbody tr { padding:12px 14px; border-bottom:1px solid var(--ring); }
     td { border:0; padding:3px 0; }
-    td.col-vehicle, td.col-driver { display:inline-block; width:auto; margin-right:12px; }
+    td.col-vehicle, td.col-driver, td.col-inline { display:inline-block; width:auto; margin-right:12px; }
+    .ticket .tk-top .sm { margin-left:0; width:100%; }
     .route { max-width:none; }
   }
   /* Booking panel on phones and very narrow windows */
@@ -204,6 +228,8 @@
     dl.details dt:first-child { margin-top:0; }
     dl.details dd { margin-top:2px; }
     .assign { flex-direction:column; }
+    .drow { grid-template-columns:1fr; }
+    .drow .check { margin-top:16px; }
     .assign select, .assign .btn { width:100%; height:44px; }
     .actions .btn { flex:1 1 100%; height:44px; }
   }
@@ -237,6 +263,10 @@
       <svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="14" rx="2"/><path d="M3 7l2-4h14l2 4M10 12h4"/></svg>Bookings<span class="count" id="new-count" hidden></span></button>
     <button class="nav-btn" data-page="drivers">
       <svg viewBox="0 0 24 24"><path d="M3 17V7a1 1 0 0 1 1-1h10v11"/><path d="M14 10h4l3 3v4h-7"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></svg>Drivers</button>
+    <button class="nav-btn" data-page="clients">
+      <svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14c2.2.6 3.5 2.8 3.5 6"/></svg>Clients</button>
+    <button class="nav-btn" data-page="support">
+      <svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.8 7L4 20l1.1-4.6A8 8 0 1 1 21 12z"/></svg>Support<span class="count" id="support-count" hidden></span></button>
     <div class="me"><span class="avatar" id="me-avatar">A</span><div><strong id="me-name">Admin</strong><button id="logout">Sign out</button></div></div>
   </aside>
 
@@ -255,6 +285,7 @@
       <div class="toolbar">
         <div class="tabs" id="filters" role="tablist"></div>
         <label class="search"><span class="subtle">⌕</span><input id="q" placeholder="Search ID, client, city" aria-label="Search bookings"></label>
+        <button class="btn primary" id="bk-add">+ New booking</button>
       </div>
       <div class="table-wrap">
         <table>
@@ -273,6 +304,30 @@
       </div>
       <div class="drivers" id="drivers"></div>
       <p class="empty" id="drivers-empty" hidden></p>
+    </section>
+
+    <section data-page="clients" hidden>
+      <div class="toolbar">
+        <span class="muted" id="cl-count"></span>
+        <label class="search"><span class="subtle">⌕</span><input id="cl-q" placeholder="Search name, company, phone, email" aria-label="Search clients"></label>
+        <button class="btn primary" id="cl-add">+ Add client</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Client</th><th>Signs in with</th><th>Bookings</th><th>Joined</th></tr></thead>
+          <tbody id="cl-rows"></tbody>
+        </table>
+        <p class="empty" id="cl-empty" hidden></p>
+      </div>
+    </section>
+
+    <section data-page="support" hidden>
+      <div class="toolbar">
+        <div class="tabs" id="sp-filters" role="tablist"></div>
+        <label class="search"><span class="subtle">⌕</span><input id="sp-q" placeholder="Search client, message, ID" aria-label="Search support requests"></label>
+      </div>
+      <div class="tickets" id="sp-list"></div>
+      <p class="empty" id="sp-empty" hidden></p>
     </section>
   </main>
 </div>
@@ -294,6 +349,15 @@ const VEHICLES = {
   container32: { name: '32 ft container', base: 3500, perKm: 75 },
 };
 
+// Booking options (kept in step with api/_lib/catalog.js, which checks them).
+const VEHICLE_CAP = { mini: 750, pickup: 1500, truck14: 4000, truck19: 9000, container32: 15000 };
+const GOODS = ['Textiles', 'Electronics', 'Furniture', 'Food items', 'Machinery', 'Other'];
+const SLOTS = ['8 – 11 AM', '11 AM – 2 PM', '2 – 5 PM', '5 – 8 PM'];
+const PAYMENTS = ['Cash', 'UPI', 'Card'];
+
+let CLIENTS = []; // client accounts, newest first
+let TICKETS = []; // support requests, newest first
+
 // Drivers (removed ones are kept with removed: true, so past bookings still show who drove them).
 let DRIVERS = [];
 const driverById = id => DRIVERS.find(d => d.id === id);
@@ -308,9 +372,13 @@ const putBooking = b => setBookings(BOOKINGS.map(x => (x.id === b.id ? b : x)));
 
 // Load bookings and drivers. Returns ids of bookings that weren't there before.
 async function loadData() {
-  const [b, d] = await Promise.all([api('/api/admin/bookings'), api('/api/admin/drivers')]);
-  if (b.status === 401 || d.status === 401) { showLogin('Your session has ended. Please sign in again.'); return null; }
-  if (!b.ok || !d.ok) { toast((b.ok ? d : b).data.message || "Couldn't load the latest data."); return null; }
+  const all = await Promise.all(['bookings', 'drivers', 'clients', 'tickets'].map(p => api('/api/admin/' + p)));
+  const [b, d, c, t] = all;
+  if (all.some(r => r.status === 401)) { showLogin('Your session has ended. Please sign in again.'); return null; }
+  const bad = all.find(r => !r.ok);
+  if (bad) { toast(bad.data.message || "Couldn't load the latest data."); return null; }
+  CLIENTS = c.data.clients;
+  TICKETS = t.data.tickets;
   const before = new Set(BOOKINGS.map(x => x.id));
   const hadAny = BOOKINGS.length > 0;
   setBookings(b.data.bookings);
@@ -443,7 +511,7 @@ $('logout').addEventListener('click', async () => {
 });
 
 /* ---------------- navigation ---------------- */
-const PAGES = { overview: 'Overview', bookings: 'Bookings', drivers: 'Drivers' };
+const PAGES = { overview: 'Overview', bookings: 'Bookings', drivers: 'Drivers', clients: 'Clients', support: 'Support' };
 function go(page) {
   if (!PAGES[page]) page = 'overview';
   document.querySelectorAll('main > section').forEach(s => (s.hidden = s.dataset.page !== page));
@@ -652,7 +720,8 @@ function openDrawer(id) {
     <div class="scrim" data-close></div>
     <div class="drawer" role="dialog" aria-modal="true" aria-labelledby="dr-title">
       <header><h2 id="dr-title">${esc(b.id)}</h2>${pill(b)}<button class="x" data-close aria-label="Close">✕</button></header>
-      <p class="muted">${esc(b.client)} · booked ${timeAgo(b.createdAt || now)}</p>
+      <p class="muted">${esc(b.client)} · booked ${timeAgo(b.createdAt || now)}${b.userId
+        ? ` · <button class="linkish" data-client="${esc(b.userId)}">View client</button>` : ' · walk-in'}</p>
 
       <h3>Trip</h3>
       <dl class="details">
@@ -687,7 +756,9 @@ function openDrawer(id) {
       <div class="actions">
         ${next ? `<button class="btn primary" id="dr-next">${next.label}</button>` : ''}
         ${st === 'new' ? '<p class="muted">Assign a driver to start the trip.</p>' : ''}
+        ${st === 'new' || st === 'assigned' ? '<button class="btn" id="dr-edit">Edit details</button>' : ''}
         ${st === 'new' || st === 'assigned' ? '<button class="btn danger" id="dr-cancel">Cancel booking</button>' : ''}
+        ${st === 'cancelled' || st === 'delivered' ? '<button class="btn danger" id="dr-delete">Delete booking</button>' : ''}
         ${st === 'delivered' ? '<p class="muted">Trip complete.</p>' : ''}
         ${st === 'cancelled' ? '<p class="muted">This booking was cancelled.</p>' : ''}
       </div>
@@ -719,6 +790,8 @@ function openDrawer(id) {
     update({ action: 'assign', driverId: dr.id }, `Driver assigned: ${dr.name} (${dr.plate})`);
   });
   $('dr-next')?.addEventListener('click', () => update({ action: 'advance' }, next.text));
+  $('dr-edit')?.addEventListener('click', () => openBookingForm(id));
+  $('dr-delete')?.addEventListener('click', () => deleteBooking(id));
   $('dr-cancel')?.addEventListener('click', () => {
     if (confirm(`Cancel ${id}? The client will see it as cancelled.`)) update({ action: 'cancel' }, 'Cancelled by admin');
   });
@@ -727,13 +800,343 @@ function openDrawer(id) {
 function closeDrawer() { openId = null; $('drawer-root').innerHTML = ''; }
 document.addEventListener('click', e => {
   if (e.target.closest('[data-close]')) return closeDrawer();
+  const ob = e.target.closest('[data-open-booking]');
+  if (ob) { e.preventDefault(); return openDrawer(ob.dataset.openBooking); }
+  const oc = e.target.closest('[data-client]');
+  if (oc) { e.preventDefault(); return openClient(oc.dataset.client); }
+  const ot = e.target.closest('[data-ticket]');
+  if (ot) { e.preventDefault(); return openTicket(ot.dataset.ticket); }
   const o = e.target.closest('[data-open]');
   if (o && !o.closest('.drawer')) { e.preventDefault(); openDrawer(o.dataset.open); }
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('drawer-root').innerHTML) closeDrawer(); });
 
+/* ---------------- shared form helpers ---------------- */
+// Calls the admin API; signs out on 401 and shows the server's message on errors.
+async function adminCall(path, method, body) {
+  const r = await api(path, { method, body });
+  if (r.status === 401) showLogin('Your session has ended. Please sign in again.');
+  else if (!r.ok && !r.data.fields) toast(r.data.message || 'Something went wrong. Please try again.');
+  return r;
+}
+// Shows { field: message } under the matching [data-err] of a form.
+function showFieldErrors(form, errs = {}) {
+  form.querySelectorAll('[data-err]').forEach(p => {
+    p.textContent = errs[p.dataset.err] || '';
+    p.closest('.dfield')?.classList.toggle('invalid', !!errs[p.dataset.err]);
+  });
+  const first = form.querySelector('.dfield.invalid input, .dfield.invalid select, .dfield.invalid textarea');
+  if (first) first.focus();
+}
+const dfield = (id, label, control, err = id) =>
+  `<div class="dfield"><label for="${id}">${label}</label>${control}<p class="derr" data-err="${err}"></p></div>`;
+const options = (list, value, labelOf = x => x) =>
+  list.map(o => `<option value="${esc(o)}" ${o === value ? 'selected' : ''}>${esc(labelOf(o))}</option>`).join('');
+const busyButton = (form, on) => form.querySelectorAll('button').forEach(b => (b.disabled = on));
+// "2026-12-04": the date in India `offset` days from today.
+const ymd = (offset = 0) => new Date(Date.now() + offset * 864e5).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+const dateOnly = t => new Date(t).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+const clientLabel = c => (c.company ? `${c.company} (${c.name})` : c.name);
+
+/* ---------------- bookings: create, edit, delete ---------------- */
+$('bk-add').addEventListener('click', () => openBookingForm());
+
+function openBookingForm(id, presetClientId) {
+  const b = id ? BOOKINGS.find(x => x.id === id) : null;
+  if (id && !b) return toast('That booking no longer exists.');
+  openId = null;
+  const cid = b ? b.userId || '' : presetClientId || '';
+  const clientPart = b
+    ? (b.userId
+      ? `<dl class="details" style="margin-top:14px"><dt>Client</dt><dd>${esc(b.client)}</dd></dl>`
+      : dfield('bf-client', 'Walk-in client name', `<input id="bf-client" maxlength="80" value="${esc(b.client)}">`, 'client'))
+    : `${dfield('bf-client-id', 'Client', `<select id="bf-client-id">
+          <option value="">Walk-in client (no account)</option>
+          ${CLIENTS.map(c => `<option value="${esc(c.id)}" ${c.id === cid ? 'selected' : ''}>${esc(clientLabel(c))} · ${esc(c.login)}</option>`).join('')}
+        </select>`, 'client')}
+       <div id="bf-walkin" ${cid ? 'hidden' : ''}>${dfield('bf-client', 'Walk-in client name', '<input id="bf-client" maxlength="80" placeholder="e.g. Shah Fabrics">', 'client-name')}</div>`;
+
+  $('drawer-root').innerHTML = `
+    <div class="scrim" data-close></div>
+    <div class="drawer" role="dialog" aria-modal="true" aria-labelledby="bf-title">
+      <header><h2 id="bf-title">${b ? 'Edit ' + esc(b.id) : 'New booking'}</h2><button class="x" data-close aria-label="Close">✕</button></header>
+      <p class="muted">${b ? 'Trip details can change until pickup. The client sees the changes.' : 'Book a vehicle for a client. Registered clients see it in their app.'}</p>
+      <form id="booking-form" novalidate>
+        ${clientPart}
+        ${dfield('bf-pickup', 'Pickup address', `<input id="bf-pickup" maxlength="200" value="${esc(b?.from || '')}">`, 'pickup')}
+        ${dfield('bf-drop', 'Drop address', `<input id="bf-drop" maxlength="200" value="${esc(b?.to || '')}">`, 'drop')}
+        <div class="drow">
+          ${dfield('bf-goods', 'Goods', `<select id="bf-goods"><option value="">Choose…</option>${options(GOODS, b?.goods)}</select>`, 'goods')}
+          ${dfield('bf-weight', 'Weight (kg)', `<input id="bf-weight" type="number" min="1" max="100000" inputmode="numeric" value="${esc(b?.weightKg || '')}">`, 'weight')}
+        </div>
+        ${dfield('bf-vehicle', 'Vehicle', `<select id="bf-vehicle"><option value="">Choose…</option>${options(Object.keys(VEHICLES), b?.vehicleId,
+          k => `${VEHICLES[k].name} · up to ${fmtKg(VEHICLE_CAP[k])}`)}</select>`, 'vehicle')}
+        ${b?.driverId ? '<p class="hint">Changing the vehicle type removes the assigned driver.</p>' : ''}
+        <div class="drow">
+          ${dfield('bf-date', 'Pickup date', `<input id="bf-date" type="date" min="${ymd(0)}" max="${ymd(90)}" value="${esc(b ? b.pickupDate || '' : ymd(1))}">`, 'when')}
+          ${dfield('bf-slot', 'Time', `<select id="bf-slot"><option value="">Choose…</option>${options(SLOTS, b ? b.slot : SLOTS[1])}</select>`, 'slot')}
+        </div>
+        <div class="drow">
+          ${dfield('bf-pay', 'Payment', `<select id="bf-pay">${options(PAYMENTS, b?.payment || 'Cash')}</select>`, 'payment')}
+          <label class="check"><input type="checkbox" id="bf-helper" ${b?.helper ? 'checked' : ''}> Loading help (+₹300)</label>
+        </div>
+        ${dfield('bf-instr', 'Instructions for the driver (optional)', `<textarea id="bf-instr" maxlength="300">${esc(b?.instructions || '')}</textarea>`, 'instructions')}
+        <div class="actions" style="margin-top:20px">
+          <button class="btn primary" type="submit">${b ? 'Save changes' : 'Create booking'}</button>
+          <button class="btn" type="button" data-close>Cancel</button>
+        </div>
+      </form>
+    </div>`;
+
+  $('bf-client-id')?.addEventListener('change', e => ($('bf-walkin').hidden = !!e.target.value));
+  $('booking-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const form = e.target;
+    const body = {
+      pickup: $('bf-pickup').value, drop: $('bf-drop').value, goods: $('bf-goods').value,
+      weightKg: Number($('bf-weight').value), vehicleId: $('bf-vehicle').value,
+      date: $('bf-date').value, slot: $('bf-slot').value, payment: $('bf-pay').value,
+      helper: $('bf-helper').checked, instructions: $('bf-instr').value,
+    };
+    if (b) Object.assign(body, { id: b.id, action: 'edit' }, b.userId ? {} : { client: $('bf-client').value });
+    else if ($('bf-client-id').value) body.clientId = $('bf-client-id').value;
+    else body.client = $('bf-client').value;
+
+    busyButton(form, true);
+    const r = await adminCall('/api/admin/bookings', b ? 'PATCH' : 'POST', body);
+    busyButton(form, false);
+    if (!r.ok) {
+      const f = r.data.fields || {};
+      // The walk-in name field reports as "client-name" on a new booking.
+      if (!b && f.client && !body.clientId) { f['client-name'] = f.client; delete f.client; }
+      if (f.when && !body.slot) f.slot = 'Choose a time';
+      return showFieldErrors(form, f);
+    }
+    const saved = withLabels(r.data.booking);
+    if (b) putBooking(saved); else setBookings([saved, ...BOOKINGS]);
+    await loadData(); // client booking counts
+    renderAll(saved.id);
+    toast(b ? `${saved.id} updated` : `${saved.id} created for ${saved.client}`);
+    openDrawer(saved.id);
+  });
+  ($('bf-client-id') || $('bf-client') || $('bf-pickup')).focus();
+}
+
+async function deleteBooking(id) {
+  if (!confirm(`Delete ${id} permanently? This can't be undone.`)) return;
+  const r = await adminCall('/api/admin/bookings?id=' + encodeURIComponent(id), 'DELETE');
+  if (!r.ok) return;
+  setBookings(BOOKINGS.filter(b => b.id !== id));
+  closeDrawer();
+  await loadData();
+  renderAll();
+  toast(`${id} deleted`);
+}
+
+/* ---------------- clients ---------------- */
+function renderClients() {
+  const q = $('cl-q').value.trim().toLowerCase();
+  const list = CLIENTS.filter(c => !q || [c.name, c.company, c.login, c.phone, c.email].some(v => String(v || '').toLowerCase().includes(q)));
+  $('cl-count').textContent = `${CLIENTS.length} client${CLIENTS.length === 1 ? '' : 's'}`;
+  $('cl-rows').innerHTML = list.map(c => `
+    <tr data-client="${esc(c.id)}">
+      <td><strong>${esc(c.company || c.name)}</strong><span class="sm">${c.company ? esc(c.name) + ' · ' : ''}${c.kind === 'business' ? 'Business' : 'Individual'}</span></td>
+      <td class="col-inline">${esc(c.login)}</td>
+      <td class="col-inline">${c.bookings} booking${c.bookings === 1 ? '' : 's'}${c.active ? ` <span class="sm" style="display:inline">· ${c.active} active</span>` : ''}</td>
+      <td class="col-inline subtle">${dateOnly(c.createdAt)}</td>
+    </tr>`).join('');
+  $('cl-empty').hidden = list.length > 0;
+  $('cl-empty').textContent = CLIENTS.length ? 'No clients match your search.' : 'No clients yet. They appear here when they sign up, or add one.';
+}
+$('cl-q').addEventListener('input', renderClients);
+$('cl-add').addEventListener('click', () => openClientForm());
+
+async function openClient(id) {
+  openId = null;
+  const r = await adminCall('/api/admin/clients?id=' + encodeURIComponent(id), 'GET');
+  if (!r.ok) return;
+  const c = r.data.client;
+  const theirs = BOOKINGS.filter(b => b.userId === c.id);
+  $('drawer-root').innerHTML = `
+    <div class="scrim" data-close></div>
+    <div class="drawer" role="dialog" aria-modal="true" aria-labelledby="cl-title">
+      <header><h2 id="cl-title">${esc(c.company || c.name)}</h2><button class="x" data-close aria-label="Close">✕</button></header>
+      <p class="muted">${c.kind === 'business' ? 'Business' : 'Individual'} · joined ${dateOnly(c.createdAt)}</p>
+
+      <h3>Details</h3>
+      <dl class="details">
+        <dt>Name</dt><dd>${esc(c.name)}</dd>
+        ${c.company ? `<dt>Company</dt><dd>${esc(c.company)}</dd>` : ''}
+        <dt>Signs in with</dt><dd>${esc(c.login)}</dd>
+        <dt>Phone</dt><dd>${esc(c.phone || '—')}</dd>
+        <dt>Email</dt><dd>${esc(c.email || '—')}</dd>
+        <dt>Instructions</dt><dd>${esc(c.instructions || '—')}</dd>
+        <dt>Support</dt><dd>${c.tickets} request${c.tickets === 1 ? '' : 's'}</dd>
+      </dl>
+
+      <h3>Saved addresses</h3>
+      ${c.addresses.length ? `<ul class="plain">${c.addresses.map(a => `<li><strong>${esc(a.label)}</strong>${a.isDefault ? ' <span class="subtle">· default</span>' : ''}<span class="sm" style="white-space:normal">${esc(a.line)}</span></li>`).join('')}</ul>` : '<p class="muted">None.</p>'}
+
+      <h3>Bookings (${theirs.length})</h3>
+      ${theirs.length ? `<ul class="plain">${theirs.map(b => `<li><button data-open-booking="${esc(b.id)}">
+          <span class="grow"><strong>${esc(b.id)}</strong><span class="sm">${esc(b.from)} → ${esc(b.to)} · ${esc(b.eta)}</span></span>${pill(b)}</button></li>`).join('')}</ul>` : '<p class="muted">No bookings yet.</p>'}
+
+      <h3>Actions</h3>
+      <div class="actions">
+        <button class="btn primary" id="cl-book">+ New booking</button>
+        <button class="btn" id="cl-edit">Edit</button>
+        <button class="btn danger" id="cl-delete">Delete client</button>
+      </div>
+    </div>`;
+  $('cl-book').addEventListener('click', () => openBookingForm(null, c.id));
+  $('cl-edit').addEventListener('click', () => openClientForm(c));
+  $('cl-delete').addEventListener('click', async () => {
+    if (!confirm(`Delete ${c.company || c.name}? Their account, saved addresses and support requests are removed. Past bookings are kept. This can't be undone.`)) return;
+    const d = await adminCall('/api/admin/clients?id=' + encodeURIComponent(c.id), 'DELETE');
+    if (!d.ok) return;
+    closeDrawer();
+    await loadData();
+    renderAll();
+    toast(`${c.company || c.name} deleted`);
+  });
+}
+
+// Add (no argument) or edit a client.
+function openClientForm(c) {
+  openId = null;
+  $('drawer-root').innerHTML = `
+    <div class="scrim" data-close></div>
+    <div class="drawer" role="dialog" aria-modal="true" aria-labelledby="cf-title">
+      <header><h2 id="cf-title">${c ? 'Edit client' : 'Add client'}</h2><button class="x" data-close aria-label="Close">✕</button></header>
+      <p class="muted">${c ? esc(c.company || c.name) : 'Creates an account the client can log in to on the website.'}</p>
+      <form id="client-form" novalidate>
+        ${dfield('cf-kind', 'Type', `<select id="cf-kind">${options(['individual', 'business'], c?.kind || 'individual', k => (k === 'business' ? 'Business' : 'Individual'))}</select>`, 'kind')}
+        ${dfield('cf-name', 'Full name', `<input id="cf-name" maxlength="80" value="${esc(c?.name || '')}">`, 'name')}
+        <div id="cf-company-wrap" ${c?.kind === 'business' ? '' : 'hidden'}>${dfield('cf-company', 'Company', `<input id="cf-company" maxlength="80" value="${esc(c?.company || '')}">`, 'company')}</div>
+        ${dfield('cf-contact', 'Signs in with (email or phone)', `<input id="cf-contact" maxlength="120" autocomplete="off" value="${esc(c?.login || '')}">`, 'contact')}
+        ${c ? `<div class="drow">
+          ${dfield('cf-phone', 'Phone', `<input id="cf-phone" type="tel" maxlength="20" value="${esc(c.phone)}">`, 'phone')}
+          ${dfield('cf-email', 'Email', `<input id="cf-email" type="email" maxlength="120" value="${esc(c.email)}">`, 'email')}
+        </div>` : ''}
+        ${dfield('cf-pass', c ? 'New password (leave empty to keep the current one)' : 'Password (at least 8 characters)',
+          `<input id="cf-pass" type="password" autocomplete="new-password" maxlength="200">`, c ? 'newPassword' : 'password')}
+        ${c ? '<p class="hint">A new password signs the client out on all their devices. Tell them the new password yourself.</p>' : '<p class="hint">Share the password with the client yourself. They can use it to log in straight away.</p>'}
+        <div class="actions" style="margin-top:20px">
+          <button class="btn primary" type="submit">${c ? 'Save changes' : 'Add client'}</button>
+          <button class="btn" type="button" data-close>Cancel</button>
+        </div>
+      </form>
+    </div>`;
+  $('cf-kind').addEventListener('change', e => ($('cf-company-wrap').hidden = e.target.value !== 'business'));
+  $('client-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const form = e.target;
+    const body = { name: $('cf-name').value, kind: $('cf-kind').value, company: $('cf-company').value, contact: $('cf-contact').value };
+    if (c) Object.assign(body, { id: c.id, phone: $('cf-phone').value, email: $('cf-email').value, newPassword: $('cf-pass').value });
+    else body.password = $('cf-pass').value;
+    busyButton(form, true);
+    const r = await adminCall('/api/admin/clients', c ? 'PATCH' : 'POST', body);
+    busyButton(form, false);
+    if (!r.ok) return showFieldErrors(form, r.data.fields);
+    await loadData();
+    renderAll();
+    toast(c ? `${body.name} updated` : `${body.name} added`);
+    openClient(r.data.client.id);
+  });
+  $('cf-name').focus();
+}
+
+/* ---------------- support requests ---------------- */
+const SP_FILTERS = [
+  ['open', 'Open', t => t.status === 'open'],
+  ['closed', 'Closed', t => t.status === 'closed'],
+  ['all', 'All', () => true],
+];
+let spFilter = 'open';
+const needsReply = t => t.status === 'open' && !t.reply;
+function ticketPill(t) {
+  const [label, color] = t.status === 'closed' ? ['Closed', '--grey'] : t.reply ? ['Replied', '--blue'] : ['Needs reply', '--orange'];
+  return `<span class="pill" style="color:var(${color});border-color:color-mix(in srgb, var(${color}) 40%, transparent)">${label}</span>`;
+}
+function renderSupport() {
+  $('sp-filters').innerHTML = SP_FILTERS.map(([k, l, f]) =>
+    `<button role="tab" data-sf="${k}" aria-selected="${k === spFilter}">${l} · ${TICKETS.filter(f).length}</button>`).join('');
+  const q = $('sp-q').value.trim().toLowerCase();
+  const list = TICKETS.filter(SP_FILTERS.find(f => f[0] === spFilter)[2])
+    .filter(t => !q || [t.id, t.client, t.contact, t.message, t.topic, t.shipmentId].some(v => String(v || '').toLowerCase().includes(q)));
+  $('sp-list').innerHTML = list.map(t => `
+    <button class="ticket" data-ticket="${esc(t.id)}">
+      <div class="tk-top"><strong>#${esc(t.id)} · ${esc(t.topic)}</strong>${ticketPill(t)}
+        <span class="sm">${esc(t.client)}${t.shipmentId ? ' · ' + esc(t.shipmentId) : ''} · ${timeAgo(t.at)}</span></div>
+      <p>${esc(t.message)}</p>
+      ${t.reply ? `<div class="tk-reply">You replied: ${esc(t.reply)}</div>` : ''}
+    </button>`).join('');
+  $('sp-empty').hidden = list.length > 0;
+  $('sp-empty').textContent = TICKETS.length ? 'Nothing here.' : 'No support requests yet.';
+  const n = TICKETS.filter(needsReply).length;
+  $('support-count').hidden = !n;
+  $('support-count').textContent = n;
+}
+$('sp-filters').addEventListener('click', e => { const b = e.target.closest('[data-sf]'); if (b) { spFilter = b.dataset.sf; renderSupport(); } });
+$('sp-q').addEventListener('input', renderSupport);
+
+function openTicket(id) {
+  const t = TICKETS.find(x => x.id === id);
+  if (!t) return toast('That request no longer exists.');
+  openId = null;
+  const linked = t.shipmentId && BOOKINGS.some(b => b.id === t.shipmentId);
+  $('drawer-root').innerHTML = `
+    <div class="scrim" data-close></div>
+    <div class="drawer" role="dialog" aria-modal="true" aria-labelledby="tk-title">
+      <header><h2 id="tk-title">#${esc(t.id)}</h2>${ticketPill(t)}<button class="x" data-close aria-label="Close">✕</button></header>
+      <p class="muted">${t.userId ? `<button class="linkish" data-client="${esc(t.userId)}">${esc(t.client)}</button>` : esc(t.client)}${t.contact ? ' · ' + esc(t.contact) : ''} · ${clock(t.at)}</p>
+      <h3>Request</h3>
+      <dl class="details">
+        <dt>Topic</dt><dd>${esc(t.topic)}</dd>
+        <dt>Booking</dt><dd>${t.shipmentId ? (linked ? `<button class="linkish" data-open-booking="${esc(t.shipmentId)}">${esc(t.shipmentId)}</button>` : esc(t.shipmentId)) : '—'}</dd>
+      </dl>
+      <div class="msg" style="margin-top:12px">${esc(t.message)}</div>
+      ${t.reply ? `<h3>Your reply</h3><div class="msg">${esc(t.reply)}</div><p class="hint">Sent ${clock(t.repliedAt)}. The client sees it under Help &amp; support.</p>` : ''}
+      <form id="ticket-form" novalidate>
+        ${dfield('tk-reply', t.reply ? 'Change the reply' : 'Reply to the client', `<textarea id="tk-reply" maxlength="1000" placeholder="Write your answer…">${esc(t.reply)}</textarea>`, 'reply')}
+        <div class="actions" style="margin-top:14px">
+          <button class="btn primary" type="submit" data-then="open">Send reply</button>
+          ${t.status === 'open' ? '<button class="btn" type="submit" data-then="closed">Send &amp; close</button>' : ''}
+          <button class="btn" type="button" id="tk-status">${t.status === 'open' ? 'Close request' : 'Reopen'}</button>
+          <button class="btn danger" type="button" id="tk-delete">Delete</button>
+        </div>
+      </form>
+    </div>`;
+  const save = async body => {
+    const form = $('ticket-form');
+    busyButton(form, true);
+    const r = await adminCall('/api/admin/tickets', 'PATCH', { id, ...body });
+    busyButton(form, false);
+    if (!r.ok) return showFieldErrors(form, r.data.fields);
+    TICKETS = TICKETS.map(x => (x.id === id ? r.data.ticket : x));
+    renderSupport();
+    openTicket(id);
+    toast(body.reply !== undefined ? `Reply sent to ${t.client}` : `#${id} ${body.status === 'closed' ? 'closed' : 'reopened'}`);
+  };
+  $('ticket-form').addEventListener('submit', e => {
+    e.preventDefault();
+    const then = e.submitter?.dataset.then;
+    save({ reply: $('tk-reply').value, ...(then === 'closed' ? { status: 'closed' } : {}) });
+  });
+  $('tk-status').addEventListener('click', () => save({ status: t.status === 'open' ? 'closed' : 'open' }));
+  $('tk-delete').addEventListener('click', async () => {
+    if (!confirm(`Delete request #${id}? The client won't see it any more.`)) return;
+    const r = await adminCall('/api/admin/tickets?id=' + encodeURIComponent(id), 'DELETE');
+    if (!r.ok) return;
+    TICKETS = TICKETS.filter(x => x.id !== id);
+    closeDrawer();
+    renderSupport();
+    toast(`#${id} deleted`);
+  });
+}
+
 /* ---------------- render + live sync ---------------- */
-function renderAll(flashId) { renderOverview(); renderBookings(flashId); renderDrivers(); }
+function renderAll(flashId) { renderOverview(); renderBookings(flashId); renderDrivers(); renderClients(); renderSupport(); }
 
 // Live: check the server for new bookings and changes (e.g. a client cancelled)
 // every 15 seconds while the panel is open and visible.
@@ -746,7 +1149,7 @@ async function poll() {
     const added = await loadData();
     if (!added || JSON.stringify([BOOKINGS, DRIVERS]) === before) return;
     // Don't redraw an open driver form (it would lose what's typed).
-    if ($('driver-form')) return renderOverview();
+    if ($('drawer-root').querySelector('form')) return renderOverview();
     renderAll(added[0]?.id);
     if (added.length) toast(added.length === 1 ? `New booking ${added[0].id} from ${added[0].client}` : `${added.length} new bookings`);
     if (openId) openDrawer(openId);

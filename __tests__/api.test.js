@@ -24,6 +24,8 @@ const routes = {
   adminLogin: require('../api/admin/login'),
   adminBookings: require('../api/admin/bookings'),
   adminDrivers: require('../api/admin/drivers'),
+  adminClients: require('../api/admin/clients'),
+  adminTickets: require('../api/admin/tickets'),
 };
 
 /** Calls a handler like Vercel would; `jar` keeps cookies between calls. */
@@ -283,6 +285,122 @@ describe('support and setup', () => {
       setHeader() {}, end(d) { resolve({ status: this.statusCode, body: JSON.parse(d) }); },
     }));
     expect(r.status).toBe(403);
+  });
+});
+
+const istYmd = (offset = 0) => new Date(Date.now() + offset * 864e5).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+
+describe('admin: bookings CRUD', () => {
+  test('create for a client or a walk-in, edit before pickup, delete when finished', async () => {
+    const admin = await adminJar();
+    const client = {};
+    const me = (await signup(client)).body;
+    const clients = (await call(routes.adminClients, { jar: admin })).body.clients;
+    const ravi = clients.find(c => c.name === me.profile.name);
+
+    // For a registered client: they see it in their app.
+    const trip = { ...booking(), dayOffset: undefined, date: istYmd(5) };
+    const made = await call(routes.adminBookings, { method: 'POST', jar: admin, body: { ...trip, clientId: ravi.id } });
+    expect(made.status).toBe(201);
+    expect(made.body.booking).toMatchObject({ client: 'Ravi Kumar', userId: ravi.id, pickupDate: istYmd(5), slot: '2 – 5 PM' });
+    expect(made.body.booking.history[0].text).toBe('Booked by TAC');
+    const seen = (await call(routes.bookings, { jar: client })).body.bookings.map(b => b.id);
+    expect(seen).toContain(made.body.booking.id);
+
+    // Walk-in needs a name; dates must be today to 90 days ahead.
+    expect((await call(routes.adminBookings, { method: 'POST', jar: admin, body: trip })).body.fields.client).toBeTruthy();
+    const past = await call(routes.adminBookings, { method: 'POST', jar: admin, body: { ...trip, client: 'Walk In', date: istYmd(-2) } });
+    expect(past.body.fields.when).toBeTruthy();
+    const walk = (await call(routes.adminBookings, { method: 'POST', jar: admin, body: { ...trip, client: 'Shah Fabrics' } })).body.booking;
+    expect(walk.userId).toBeUndefined();
+
+    // Edit: assign d1 (mini), then change to a pickup -> driver removed.
+    await call(routes.adminBookings, { method: 'PATCH', jar: admin, body: { id: walk.id, action: 'assign', driverId: 'd1' } });
+    const ed = await call(routes.adminBookings, {
+      method: 'PATCH', jar: admin,
+      body: { ...trip, id: walk.id, action: 'edit', client: 'Shah Fabrics Pvt', vehicleId: 'pickup', weightKg: 1200, drop: 'Navsari', instructions: 'Gate 3' },
+    });
+    expect(ed.status).toBe(200);
+    expect(ed.body.booking).toMatchObject({ client: 'Shah Fabrics Pvt', vehicleId: 'pickup', to: 'Navsari', weightKg: 1200, instructions: 'Gate 3' });
+    expect(ed.body.booking.driverId).toBeUndefined();
+    expect(ed.body.booking.history.map(h => h.text).slice(-2)).toEqual(['Details updated by TAC', 'Driver removed: Ramesh Patel has a different vehicle']);
+    const tooHeavy = await call(routes.adminBookings, { method: 'PATCH', jar: admin, body: { ...trip, id: walk.id, action: 'edit', client: 'X Y', weightKg: 5000 } });
+    expect(tooHeavy.status).toBe(422);
+
+    // Delete: not while active; yes once cancelled.
+    expect((await call(routes.adminBookings, { method: 'DELETE', jar: admin, url: `/x?id=${walk.id}` })).status).toBe(409);
+    await call(routes.adminBookings, { method: 'PATCH', jar: admin, body: { id: walk.id, action: 'cancel' } });
+    expect((await call(routes.adminBookings, { method: 'PATCH', jar: admin, body: { ...trip, id: walk.id, action: 'edit', client: 'X Y' } })).status).toBe(409);
+    expect((await call(routes.adminBookings, { method: 'DELETE', jar: admin, url: `/x?id=${walk.id}` })).status).toBe(200);
+    expect((await call(routes.adminBookings, { jar: admin })).body.bookings.map(b => b.id)).not.toContain(walk.id);
+  });
+});
+
+describe('admin: clients CRUD', () => {
+  test('add, view, edit, reset password (signs out), delete', async () => {
+    const admin = await adminJar();
+    const add = await call(routes.adminClients, {
+      method: 'POST', jar: admin,
+      body: { name: 'Meera Shah', kind: 'business', company: 'Shah Fabrics', contact: '+91 98250 55555', password: 'first-pass-1' },
+    });
+    expect(add.status).toBe(201);
+    const id = add.body.client.id;
+    expect(add.body.client).toMatchObject({ name: 'Meera Shah', company: 'Shah Fabrics', login: '+919825055555', bookings: 0 });
+    expect(JSON.stringify(add.body)).not.toMatch(/password|scrypt/);
+    expect((await call(routes.adminClients, { method: 'POST', jar: admin, body: { name: 'Other', contact: '+919825055555', password: 'whatever-1' } })).status).toBe(409);
+
+    // The client logs in; an admin password reset signs them out.
+    const jar = {};
+    expect((await call(routes.auth, { method: 'POST', jar, body: { action: 'login', contact: '+91 98250 55555', password: 'first-pass-1' } })).status).toBe(200);
+    expect((await call(routes.me, { jar })).status).toBe(200);
+    await new Promise(r => setTimeout(r, 1100)); // sessions are compared in whole seconds
+    const ed = await call(routes.adminClients, {
+      method: 'PATCH', jar: admin,
+      body: { id, name: 'Meera S', kind: 'business', company: 'Shah Fabrics', phone: '', email: 'meera@example.com', contact: 'meera@example.com', newPassword: 'second-pass-2' },
+    });
+    expect(ed.status).toBe(200);
+    expect(ed.body.client).toMatchObject({ name: 'Meera S', email: 'meera@example.com', login: 'meera@example.com' });
+    expect((await call(routes.me, { jar })).status).toBe(401);
+    expect((await call(routes.auth, { method: 'POST', body: { action: 'login', contact: 'meera@example.com', password: 'second-pass-2' } })).status).toBe(200);
+    expect((await call(routes.adminClients, { method: 'PATCH', jar: admin, body: { id, name: 'M', newPassword: 'short' } })).body.fields)
+      .toMatchObject({ name: expect.any(String), newPassword: expect.any(String) });
+
+    // Delete: blocked by an active booking; afterwards past bookings stay, unlinked.
+    const relog = {};
+    await call(routes.auth, { method: 'POST', jar: relog, body: { action: 'login', contact: 'meera@example.com', password: 'second-pass-2' } });
+    const b = (await call(routes.bookings, { method: 'POST', jar: relog, body: booking() })).body.booking;
+    const blocked = await call(routes.adminClients, { method: 'DELETE', jar: admin, url: `/x?id=${id}` });
+    expect(blocked.status).toBe(409);
+    expect(blocked.body.message).toContain(b.id);
+    await call(routes.bookings, { method: 'PATCH', jar: relog, body: { id: b.id, action: 'cancel' } });
+    expect((await call(routes.adminClients, { method: 'DELETE', jar: admin, url: `/x?id=${id}` })).status).toBe(200);
+    expect((await call(routes.me, { jar: relog })).status).toBe(401);
+    const kept = (await call(routes.adminBookings, { jar: admin })).body.bookings.find(x => x.id === b.id);
+    expect(kept).toMatchObject({ client: 'Shah Fabrics', status: 'cancelled' });
+    expect(kept.userId).toBeUndefined();
+  });
+});
+
+describe('admin: support', () => {
+  test('admin replies and closes; client sees it; delete', async () => {
+    const admin = await adminJar();
+    const jar = {};
+    await signup(jar);
+    const t = (await call(routes.tickets, { method: 'POST', jar, body: { topic: 'Payment', message: 'Can I pay by UPI later?' } })).body.ticket;
+
+    const list = (await call(routes.adminTickets, { jar: admin })).body.tickets;
+    expect(list[0]).toMatchObject({ id: t.id, client: 'Ravi Kumar', contact: 'ravi@example.com', status: 'open', reply: '' });
+    expect((await call(routes.adminTickets, { method: 'PATCH', jar: admin, body: { id: t.id, reply: ' ' } })).status).toBe(422);
+    const r = await call(routes.adminTickets, { method: 'PATCH', jar: admin, body: { id: t.id, reply: 'Yes, UPI after the trip is fine.', status: 'closed' } });
+    expect(r.body.ticket).toMatchObject({ reply: 'Yes, UPI after the trip is fine.', status: 'closed' });
+
+    const mine = (await call(routes.tickets, { jar })).body.tickets[0];
+    expect(mine).toMatchObject({ reply: 'Yes, UPI after the trip is fine.', status: 'closed' });
+    expect(mine.repliedAt).toBeGreaterThan(0);
+
+    expect((await call(routes.adminTickets, { method: 'DELETE', jar: admin, url: `/x?id=${t.id}` })).status).toBe(200);
+    expect((await call(routes.tickets, { jar })).body.tickets).toEqual([]);
+    expect((await call(routes.adminTickets, { jar })).status).toBe(401); // client session is not admin
   });
 });
 
