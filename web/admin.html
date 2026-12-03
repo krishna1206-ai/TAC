@@ -69,6 +69,9 @@
   main { min-width:0; padding:28px 32px 48px; }
   .top { display:flex; align-items:center; gap:16px; margin-bottom:24px; flex-wrap:wrap; }
   .top h1 { font-size:26px; letter-spacing:-.6px; }
+  .alert-btn { height:32px; padding:0 12px; border-radius:999px; border:1px solid var(--ring); background:none; color:var(--muted); font-weight:700; font-size:12px; }
+  .alert-btn:hover { color:#fff; }
+  .alert-btn[aria-pressed="true"] { color:var(--success); border-color:color-mix(in srgb, var(--success) 45%, transparent); }
   .top .demo { margin-left:auto; color:var(--subtle); font-size:12px; border:1px dashed var(--ring); border-radius:999px; padding:6px 12px; }
 
   /* ---------- overview ---------- */
@@ -330,7 +333,8 @@
   </aside>
 
   <main>
-    <div class="top"><h1 id="page-title">Overview</h1><span class="demo" id="synced">Live · updates every 15 s</span></div>
+    <div class="top"><h1 id="page-title">Overview</h1><span class="demo" id="synced">Live · updates every 15 s</span>
+      <button class="alert-btn" id="alerts" aria-pressed="false" title="Sound and a desktop notification when a client books">🔕 Alerts off</button></div>
 
     <section data-page="overview">
       <div class="kpis" id="kpis"></div>
@@ -464,11 +468,13 @@ async function loadData() {
   CLIENTS = c.data.clients;
   TICKETS = t.data.tickets;
   const before = new Set(BOOKINGS.map(x => x.id));
-  const hadAny = BOOKINGS.length > 0;
+  const first = !loadedOnce; // the first load is not "new"
+  loadedOnce = true;
   setBookings(b.data.bookings);
   DRIVERS = d.data.drivers;
-  return hadAny ? BOOKINGS.filter(x => !before.has(x.id)) : [];
+  return first ? [] : BOOKINGS.filter(x => !before.has(x.id));
 }
+let loadedOnce = false;
 
 /* ---------------- status model ---------------- */
 const STAGES = [
@@ -1688,12 +1694,105 @@ function renderAll(flashId) { renderOverview(); renderBookings(flashId); renderS
 // Live: check the server for new bookings and changes (e.g. a client cancelled)
 // every 15 seconds while the panel is open and visible.
 let polling = false;
+/* ---------------- new booking alerts ---------------- */
+// A chime, and a desktop notification while the tab is in the background, when a
+// client books. Turned on per browser with the Alerts button (remembered).
+const ALERTS_KEY = 'tac-admin-alerts';
+let alertsOn = localStorage.getItem(ALERTS_KEY) === 'on';
+let audio = null; // AudioContext, made after a click (browsers block sound before that)
+let unseen = 0; // new bookings while the tab was in the background
+const BASE_TITLE = document.title;
+const canNotify = () => 'Notification' in window && Notification.permission === 'granted';
+
+function renderAlertsButton() {
+  $('alerts').setAttribute('aria-pressed', alertsOn);
+  $('alerts').textContent = alertsOn ? (canNotify() ? '🔔 Alerts on' : '🔔 Sound on') : '🔕 Alerts off';
+}
+function unlockAudio() {
+  if (!audio && (window.AudioContext || window.webkitAudioContext)) audio = new (window.AudioContext || window.webkitAudioContext)();
+  if (audio && audio.state === 'suspended') audio.resume();
+}
+// Any click or key press lets the page play sound later (needed after a reload).
+['pointerdown', 'keydown'].forEach(t => document.addEventListener(t, () => { if (alertsOn) unlockAudio(); }, { capture: true }));
+
+/** Two short rising tones (waits for the browser to unmute the page if needed). */
+function chime() {
+  if (!audio) return;
+  if (audio.state !== 'running') {
+    audio.resume().then(() => { if (audio.state === 'running') tones(); }).catch(() => {});
+    return;
+  }
+  tones();
+}
+function tones() {
+  const t = audio.currentTime;
+  [[880, 0], [1320, 0.18]].forEach(([f, d]) => {
+    const o = audio.createOscillator(), g = audio.createGain();
+    o.type = 'sine';
+    o.frequency.value = f;
+    g.gain.setValueAtTime(0.0001, t + d);
+    g.gain.exponentialRampToValueAtTime(0.3, t + d + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.35);
+    o.connect(g).connect(audio.destination);
+    o.start(t + d);
+    o.stop(t + d + 0.4);
+  });
+}
+
+$('alerts').addEventListener('click', async () => {
+  alertsOn = !alertsOn;
+  localStorage.setItem(ALERTS_KEY, alertsOn ? 'on' : 'off');
+  if (alertsOn) {
+    unlockAudio();
+    if ('Notification' in window && Notification.permission === 'default') {
+      try { await Notification.requestPermission(); } catch {}
+    }
+    chime();
+    toast(canNotify() ? 'Alerts on: a sound, and a desktop notification when this tab is in the background.'
+      : 'Sound on. Desktop notifications are blocked: allow them for this site in the browser (lock icon in the address bar).');
+  } else {
+    toast('Alerts off');
+  }
+  renderAlertsButton();
+});
+
+/** Called with the bookings that just arrived. */
+function alertNew(added) {
+  const fresh = added.filter(b => stage(b) === 'new'); // client bookings waiting for TAC
+  if (!alertsOn || !fresh.length) return;
+  chime();
+  if (navigator.vibrate) navigator.vibrate([120, 80, 120]);
+  if (!document.hidden && document.hasFocus()) return;
+  unseen += fresh.length;
+  document.title = `(${unseen}) ${BASE_TITLE}`;
+  if (!canNotify()) return;
+  for (const b of fresh.slice(0, 3)) {
+    try {
+      const n = new Notification(`New booking ${b.id}`, {
+        body: `${b.client} · ${b.from} → ${b.to} · ${b.eta}`,
+        tag: b.id,
+      });
+      n.onclick = () => { window.focus(); go('bookings'); openDrawer(b.id); n.close(); };
+    } catch { /* some phones only allow notifications from an installed app */ }
+  }
+}
+function clearUnseen() {
+  if (document.hidden) return;
+  unseen = 0;
+  document.title = BASE_TITLE;
+}
+document.addEventListener('visibilitychange', clearUnseen);
+window.addEventListener('focus', clearUnseen);
+renderAlertsButton();
+
 async function poll() {
-  if (polling || $('app').hidden || document.hidden) return;
+  // Keeps checking in the background too, so alerts arrive while you work in another tab.
+  if (polling || $('app').hidden) return;
   polling = true;
   try {
     const before = JSON.stringify([BOOKINGS, DRIVERS]);
     const added = await loadData();
+    if (added && added.length) alertNew(added);
     if (!added || JSON.stringify([BOOKINGS, DRIVERS]) === before) return;
     // Don't redraw an open form (it would lose what's typed). The fare form only counts once typed in.
     const busy = [...$('drawer-root').querySelectorAll('form')].some(f => !f.hidden && (f.id !== 'fare-form' || f.dataset.dirty));
