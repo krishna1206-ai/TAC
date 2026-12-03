@@ -201,6 +201,16 @@ const SCHEMA = [
     created_at BIGINT NOT NULL
   )`,
   `CREATE INDEX IF NOT EXISTS tickets_user ON tickets (user_id)`,
+  // Staff who can sign in to the admin panel (the owner is ADMIN_EMAIL, not listed here).
+  `CREATE TABLE IF NOT EXISTS staff (
+    id TEXT PRIMARY KEY,
+    email TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL,
+    role TEXT NOT NULL,
+    password_hash TEXT NOT NULL,
+    pw_changed_at BIGINT,
+    created_at BIGINT NOT NULL
+  )`,
   // Small site settings, e.g. the admin password set from the panel.
   `CREATE TABLE IF NOT EXISTS settings (
     key TEXT PRIMARY KEY,
@@ -218,7 +228,7 @@ const STARTER_DRIVERS = [
   ['d6', 'Manoj Kumar', '+91 90000 00006', 'container32', 'GJ 06 JK 9090', 98],
 ];
 
-const TABLES = ['users', 'addresses', 'drivers', 'bookings', 'tickets', 'settings'];
+const TABLES = ['users', 'addresses', 'drivers', 'bookings', 'tickets', 'settings', 'staff'];
 
 // Columns added after the first release. Added to existing databases on start-up.
 const ADDED_COLUMNS = [

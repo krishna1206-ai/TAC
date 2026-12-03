@@ -56,7 +56,14 @@
   aside .me button { border:0; background:none; color:var(--subtle); font-size:12px; padding:0; }
   aside .me button:hover { color:var(--error); }
   aside .me #me-account:hover { color:var(--orange); }
-  .me-links { display:flex; gap:12px; }
+  .me-links { display:flex; flex-wrap:wrap; column-gap:12px; row-gap:2px; }
+  .me-links button { white-space:nowrap; }
+  body.role-staff .owner-only { display:none !important; }
+  .staff-row { display:flex; align-items:center; gap:12px; padding:12px 0; border-top:1px solid var(--ring); }
+  .staff-row:first-child { border-top:0; }
+  .staff-row div { flex:1; min-width:0; }
+  .staff-row strong { display:block; }
+  .staff-row span { color:var(--muted); font-size:13px; display:block; overflow:hidden; text-overflow:ellipsis; }
   .me-links .narrow { display:none; }
 
   main { min-width:0; padding:28px 32px 48px; }
@@ -316,7 +323,7 @@
       <svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14c2.2.6 3.5 2.8 3.5 6"/></svg>Clients</button>
     <button class="nav-btn" data-page="support">
       <svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.8 7L4 20l1.1-4.6A8 8 0 1 1 21 12z"/></svg>Support<span class="count" id="support-count" hidden></span></button>
-    <button class="nav-btn" data-page="reports">
+    <button class="nav-btn owner-only" data-page="reports">
       <svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Reports</button>
     <div class="me"><span class="avatar" id="me-avatar">A</span><div><strong id="me-name">Admin</strong>
       <div class="me-links"><button id="me-account"><span class="wide">Change password</span><span class="narrow">Account</span></button><button id="logout">Sign out</button></div></div></div>
@@ -538,11 +545,17 @@ const notSetUpMessage = data =>
   LOGIN_ERRORS[503] + (data && data.problems && data.problems.length ? '\n\nTo fix:\n• ' + data.problems.join('\n• ') : '');
 
 let ADMIN_EMAIL = '';
-async function showApp(email) {
-  ADMIN_EMAIL = email;
+let ME = { role: 'owner' }; // { email, name, role: 'owner' | 'staff', main } from /api/admin/me
+const isOwner = () => ME.role === 'owner';
+async function showApp(me) {
+  ME = me;
+  ADMIN_EMAIL = me.email;
+  // Staff don't see owner-only things (the server refuses them anyway).
+  document.body.classList.toggle('role-staff', !isOwner());
   $('login').hidden = true;
   $('app').hidden = false;
-  const name = email.split('@')[0].split(/[._-]+/).filter(Boolean).map(w => w[0].toUpperCase() + w.slice(1)).join(' ') || 'Admin';
+  if (!isOwner() && location.hash === '#reports') go('overview');
+  const name = (!me.main && me.name) || me.email.split('@')[0].split(/[._-]+/).filter(Boolean).map(w => w[0].toUpperCase() + w.slice(1)).join(' ') || 'Admin';
   $('me-name').textContent = name;
   $('me-avatar').textContent = name[0].toUpperCase();
   renderAll();
@@ -559,7 +572,7 @@ function showLogin(message = '') {
 async function checkSession() {
   try {
     const r = await api('/api/admin/me');
-    if (r.ok) showApp(r.data.email);
+    if (r.ok) showApp(r.data);
     else showLogin(r.status === 503 ? notSetUpMessage(r.data) : '');
   } catch {
     showLogin("Can't reach the server. Check your connection and reload.");
@@ -580,7 +593,8 @@ $('login-form').addEventListener('submit', async e => {
     const r = await api('/api/admin/login', { method: 'POST', body: JSON.stringify({ email, password }) });
     if (r.ok) {
       $('a-pass').value = '';
-      showApp(r.data.email);
+      const m = await api('/api/admin/me'); // name and role
+      showApp(m.ok ? m.data : { email: r.data.email, role: 'staff' });
     } else {
       $('login-err').textContent = r.status === 503
         ? notSetUpMessage(r.data)
@@ -609,7 +623,7 @@ function openAccount() {
     <div class="scrim" data-close></div>
     <div class="drawer" role="dialog" aria-modal="true" aria-labelledby="ac-title">
       <header><h2 id="ac-title">Your account</h2><button class="x" data-close aria-label="Close">✕</button></header>
-      <p class="muted">Signed in as ${esc(ADMIN_EMAIL)}</p>
+      <p class="muted">Signed in as ${esc(ADMIN_EMAIL)} · ${isOwner() ? 'Owner' : 'Staff'}</p>
       <h3>Change password</h3>
       <form id="pw-form" novalidate>
         <input type="email" autocomplete="username" value="${esc(ADMIN_EMAIL)}" hidden>
@@ -620,8 +634,13 @@ function openAccount() {
         <div class="actions" style="margin-top:14px"><button class="btn primary" type="submit">Save new password</button></div>
       </form>
       <h3>Forgot the password?</h3>
-      <p class="muted">On your computer, run <code>node scripts/setup-admin-on-vercel.js</code> in the project folder, then redeploy on Vercel.
-        The password you set there replaces the one set here.</p>
+      ${ME.main ? `<p class="muted">On your computer, run <code>node scripts/setup-admin-on-vercel.js</code> in the project folder, then redeploy on Vercel.
+        The password you set there replaces the one set here.</p>` : '<p class="muted">Ask an owner to set a new one for you (Your account → Staff).</p>'}
+      ${isOwner() ? `<h3>Staff</h3>
+      <div id="st-list"><p class="muted">Loading…</p></div>
+      <div class="actions" style="margin-top:10px"><button class="btn" type="button" id="st-add">+ Add staff</button></div>
+      <p class="hint">Staff can handle bookings, the schedule, drivers, clients and support. They can't delete records,
+        undo payments, see Reports or manage staff. Owners can do everything. Each change in a booking's history shows who made it.</p>` : ''}
       <h3>Sign out</h3>
       <div class="actions"><button class="btn danger" type="button" id="ac-signout">Sign out</button></div>
     </div>`;
@@ -644,13 +663,78 @@ function openAccount() {
     toast('Password changed. Other devices are signed out.');
   });
   $('ac-signout').addEventListener('click', signOut);
+  if (isOwner()) {
+    $('st-add').addEventListener('click', () => openStaffForm(null));
+    loadStaff();
+  }
   $('pw-cur').focus();
+}
+
+/* ---------------- staff accounts (owners) ---------------- */
+let STAFF = [];
+const ROLE_LABEL = { staff: 'Staff', owner: 'Owner' };
+async function loadStaff() {
+  const r = await adminCall('/api/admin/staff', 'GET');
+  if (!r.ok || !$('st-list')) return;
+  STAFF = r.data.staff;
+  $('st-list').innerHTML = `
+    <div class="staff-row"><div><strong>${esc(ME.main ? 'You' : 'Main owner')}</strong><span>${esc(ME.main ? ME.email : 'Set up on Vercel')} · Owner</span></div></div>
+    ${STAFF.map(m => `<div class="staff-row"><div><strong>${esc(m.name)}${m.email === ME.email ? ' (you)' : ''}</strong>
+      <span>${esc(m.email)} · ${ROLE_LABEL[m.role] || esc(m.role)}</span></div>
+      <button class="btn" type="button" data-st-edit="${esc(m.id)}">Edit</button></div>`).join('')}
+    ${STAFF.length ? '' : '<p class="muted" style="padding-top:8px">No staff yet.</p>'}`;
+  $('st-list').querySelectorAll('[data-st-edit]').forEach(b =>
+    b.addEventListener('click', () => openStaffForm(STAFF.find(m => m.id === b.dataset.stEdit))));
+}
+function openStaffForm(m) {
+  const self = m && m.email === ME.email;
+  $('drawer-root').innerHTML = `
+    <div class="scrim" data-close></div>
+    <div class="drawer" role="dialog" aria-modal="true" aria-labelledby="sf-title">
+      <header><h2 id="sf-title">${m ? 'Edit ' + esc(m.name) : 'Add staff'}</h2><button class="x" data-close aria-label="Close">✕</button></header>
+      <form id="staff-form" novalidate>
+        ${dfield('sf-name', 'Name', `<input id="sf-name" maxlength="80" value="${esc(m?.name || '')}" placeholder="e.g. Priya Shah">`, 'name')}
+        ${dfield('sf-email', 'Email (they sign in with it)', `<input id="sf-email" type="email" maxlength="200" value="${esc(m?.email || '')}" placeholder="name@company.com">`, 'email')}
+        ${dfield('sf-role', 'Role', `<select id="sf-role" ${self ? 'disabled' : ''}>${options(['staff', 'owner'], m?.role || 'staff', r => r === 'owner' ? 'Owner: everything' : 'Staff: daily work')}</select>`, 'role')}
+        ${dfield('sf-pass', m ? 'New password (leave empty to keep the current one)' : 'Password',
+          '<input id="sf-pass" type="password" autocomplete="new-password" maxlength="200">', m ? 'newPassword' : 'password')}
+        <p class="hint">${m ? 'A new password or email signs them out; tell them the new password yourself.'
+          : 'At least 12 characters. Share it with them yourself; they sign in on this page with their email and can change it under Account.'}</p>
+        <div class="actions" style="margin-top:14px">
+          <button class="btn primary" type="submit">${m ? 'Save' : 'Add staff'}</button>
+          <button class="btn" type="button" id="sf-back">Back</button>
+          ${m && !self ? '<button class="btn danger" type="button" id="sf-remove">Remove</button>' : ''}
+        </div>
+      </form>
+    </div>`;
+  const form = $('staff-form');
+  $('sf-back').addEventListener('click', openAccount);
+  form.addEventListener('submit', async e => {
+    e.preventDefault();
+    const body = { name: $('sf-name').value.trim(), email: $('sf-email').value.trim(), role: $('sf-role').value };
+    const pass = $('sf-pass').value;
+    if (m) { body.id = m.id; if (pass) body.newPassword = pass; if (self) delete body.role; } else body.password = pass;
+    busyButton(form, true);
+    const r = await adminCall('/api/admin/staff', m ? 'PATCH' : 'POST', body);
+    busyButton(form, false);
+    if (!r.ok) return showFieldErrors(form, r.data.fields);
+    toast(m ? `${body.name} saved` : `${body.name} added. They can sign in now.`);
+    openAccount();
+  });
+  $('sf-remove')?.addEventListener('click', async () => {
+    if (!confirm(`Remove ${m.name}? They are signed out at once and can't sign in again.`)) return;
+    const r = await adminCall('/api/admin/staff?id=' + encodeURIComponent(m.id), 'DELETE');
+    if (!r.ok) return;
+    toast(`${m.name} removed`);
+    openAccount();
+  });
+  $('sf-name').focus();
 }
 
 /* ---------------- navigation ---------------- */
 const PAGES = { overview: 'Overview', bookings: 'Bookings', schedule: 'Pickup schedule', reports: 'Reports', drivers: 'Drivers', clients: 'Clients', support: 'Support' };
 function go(page) {
-  if (!PAGES[page]) page = 'overview';
+  if (!PAGES[page] || (page === 'reports' && !isOwner())) page = 'overview';
   document.querySelectorAll('main > section').forEach(s => (s.hidden = s.dataset.page !== page));
   document.querySelectorAll('.nav-btn').forEach(b => b.dataset.page === page ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   $('page-title').textContent = PAGES[page];
@@ -929,7 +1013,7 @@ function renderDrivers() {
         <dt>Trips</dt><dd>${(d.trips || 0) + done}</dd></dl>
       <div class="drv-actions">
         <button class="btn" data-drv-edit="${esc(d.id)}">Edit</button>
-        <button class="btn danger" data-drv-remove="${esc(d.id)}">Remove</button>
+        <button class="btn danger owner-only" data-drv-remove="${esc(d.id)}">Remove</button>
       </div>
     </div>`;
   }).join('');
@@ -1084,7 +1168,7 @@ function openDrawer(id) {
       ${b.paidAt ? `
         <div class="paid-box"><div><strong>Paid ${rs(b.fare)}</strong> by ${esc(b.payment)}<br>
           <span class="subtle">${clock(b.paidAt)} · ${esc(b.distanceKm)} km</span></div>
-          <button class="btn" id="fp-unpaid">Mark as not paid</button></div>`
+          <button class="btn owner-only" id="fp-unpaid">Mark as not paid</button></div>`
       : st === 'cancelled' ? `<p class="muted">Fare was ${rs(b.fare)}. Not paid.</p>` : `
         <form id="fare-form" novalidate>
           <div class="fare-row">
@@ -1106,7 +1190,7 @@ function openDrawer(id) {
         ${st === 'accepted' ? '<p class="muted">Assign a driver to start the trip.</p>' : ''}
         ${['new', 'accepted', 'assigned'].includes(st) ? '<button class="btn" id="dr-edit">Edit details</button>' : ''}
         ${['new', 'accepted', 'assigned'].includes(st) && !b.paidAt ? '<button class="btn danger" id="dr-cancel">Cancel booking</button>' : ''}
-        ${st === 'cancelled' || st === 'delivered' ? '<button class="btn danger" id="dr-delete">Delete booking</button>' : ''}
+        ${st === 'cancelled' || st === 'delivered' ? '<button class="btn danger owner-only" id="dr-delete">Delete booking</button>' : ''}
         ${st === 'delivered' ? '<p class="muted">Trip complete.</p>' : ''}
         ${st === 'cancelled' ? `<p class="muted">Cancelled${cancelledBy(b)}${b.cancelReason ? `: <strong style="color:#fff">${esc(b.cancelReason)}</strong>` : ''}.
           Accept again to bring it back, then assign a driver.${
@@ -1124,7 +1208,7 @@ function openDrawer(id) {
       </form>
 
       <h3>History</h3>
-      <ul class="history">${[...b.history].reverse().map(h => `<li><div>${esc(h.text)}<time>${clock(h.at)}</time></div></li>`).join('')}</ul>
+      <ul class="history">${[...b.history].reverse().map(h => `<li><div>${esc(h.text)}<time>${clock(h.at)}${h.by ? ` · ${esc(h.by)}` : ''}</time></div></li>`).join('')}</ul>
     </div>`;
 
   // Changes are made by the server, which only applies them if the booking
@@ -1409,7 +1493,7 @@ async function openClient(id) {
       <div class="actions">
         <button class="btn primary" id="cl-book">+ New booking</button>
         <button class="btn" id="cl-edit">Edit</button>
-        <button class="btn danger" id="cl-delete">Delete client</button>
+        <button class="btn danger owner-only" id="cl-delete">Delete client</button>
       </div>
     </div>`;
   $('cl-book').addEventListener('click', () => openBookingForm(null, c.id));
@@ -1527,7 +1611,7 @@ function openTicket(id) {
           <button class="btn primary" type="submit" data-then="open">Send reply</button>
           ${t.status === 'open' ? '<button class="btn" type="submit" data-then="closed">Send &amp; close</button>' : ''}
           <button class="btn" type="button" id="tk-status">${t.status === 'open' ? 'Close request' : 'Reopen'}</button>
-          <button class="btn danger" type="button" id="tk-delete">Delete</button>
+          <button class="btn danger owner-only" type="button" id="tk-delete">Delete</button>
         </div>
       </form>
     </div>`;

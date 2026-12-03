@@ -4,6 +4,9 @@
  * @jest-environment node
  */
 
+// Some tests hash passwords and wait for whole-second session times.
+jest.setTimeout(20000);
+
 const { Readable } = require('stream');
 const auth = require('../api/_lib/auth');
 const login = require('../api/admin/login');
@@ -175,7 +178,7 @@ describe('endpoints', () => {
     r = await change(here, { currentPassword: PASSWORD, newPassword: 'a brand new password' });
     expect(r.status).toBe(200);
     const fresh = cookieFrom(r);
-    expect((await call(me, { headers: { cookie: fresh } })).body).toEqual({ email: 'admin@tac.in', passwordFromPanel: true });
+    expect((await call(me, { headers: { cookie: fresh } })).body).toEqual({ email: 'admin@tac.in', name: 'Owner', role: 'owner', main: true });
     expect((await call(me, { headers: { cookie: other } })).status).toBe(401); // signed out
     expect((await call(me, { headers: { cookie: here } })).status).toBe(401); // the old cookie too
 
@@ -187,7 +190,7 @@ describe('endpoints', () => {
     expect((await signIn('a brand new password')).status).toBe(401);
     const back = await signIn('reset by the script 1');
     expect(back.status).toBe(200);
-    expect((await call(me, { headers: { cookie: cookieFrom(back) } })).body.passwordFromPanel).toBe(false);
+    expect((await call(me, { headers: { cookie: cookieFrom(back) } })).status).toBe(200);
   });
 
   test('logout clears the cookie', async () => {

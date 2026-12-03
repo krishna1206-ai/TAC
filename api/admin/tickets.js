@@ -52,6 +52,7 @@ module.exports = route({
 
   DELETE: {
     auth: 'admin',
+    owner: true,
     run: async ({ db, query }) => {
       const t = await one(db, String(query.id || ''));
       await db('DELETE FROM tickets WHERE id = $1', [t.id]);

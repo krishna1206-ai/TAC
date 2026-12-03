@@ -9,7 +9,8 @@
 //   PATCH /api/admin/bookings  { id, action: 'cancel', reason, reasonText? }   reason required; not once paid
 //   PATCH /api/admin/bookings  { id, action: 'edit', pickup, drop, weightKg, goods, vehicleId, date, slot, payment, helper, instructions, client }
 //   POST  /api/admin/bookings  { clientId | client, pickup, drop, weightKg, goods, vehicleId, date, slot, payment, helper, instructions }
-//   DELETE /api/admin/bookings?id=TAC-B123456   cancelled or delivered only
+//   DELETE /api/admin/bookings?id=TAC-B123456   cancelled or delivered only; owners only
+// New history entries record the admin's name (by), shown in the panel, not to clients.
 // Each change only applies if the booking is still in the state the admin saw
 // (status, step and driver); otherwise 409 "changed" and the panel reloads.
 const { route, fail, str, check } = require('../_lib/app');
@@ -23,11 +24,12 @@ async function one(db, id) {
   return r || fail(404, 'not_found');
 }
 
-async function change({ db, body }) {
+async function change({ db, body, admin }) {
   const id = str(body, 'id', 20);
   const r = await one(db, id);
   const st = stage(r);
   const history = parseHistory(r.history);
+  const before = history.length; // entries added below get the admin's name
   const now = Date.now();
   const set = {};
   let extra = ''; // more WHERE conditions for this change
@@ -93,6 +95,7 @@ async function change({ db, body }) {
     extra = ' AND paid_at IS NULL';
     history.push({ at: now, text: `Payment received: ${rupees(r.fare)} by ${method}` });
   } else if (body.action === 'unpaid') {
+    if (admin.role !== 'owner') fail(403, 'owner_only', { message: 'Only the owner can undo a payment.' });
     if (!r.paid_at) fail(409, 'not_paid', { message: 'This booking is not marked as paid.' });
     set.paid_at = null;
     extra = ' AND paid_at IS NOT NULL';
@@ -130,6 +133,7 @@ async function change({ db, body }) {
     fail(400, 'bad_request');
   }
 
+  for (const h of history.slice(before)) h.by = admin.name; // who did it (admin panel only)
   const cols = Object.keys(set);
   const params = [...cols.map(c => set[c]), JSON.stringify(history), now, id, r.status, Number(r.step)];
   const n = cols.length;
@@ -145,7 +149,7 @@ async function change({ db, body }) {
 }
 
 /** New booking made by TAC: for a registered client (they see it in their app) or a walk-in. */
-async function create({ db, body }) {
+async function create({ db, body, admin }) {
   const trip = tripFields(body);
   const clientId = str(body, 'clientId', 40);
   let client, userId = null;
@@ -159,7 +163,7 @@ async function create({ db, body }) {
     if (client.length < 2) fail(422, 'invalid', { fields: { client: "Choose a client or enter the walk-in client's name" } });
   }
   // TAC made it, so it is accepted straight away.
-  const id = await insertBooking(db, { userId, client, trip, instructions: str(body, 'instructions', 300), text: 'Booked by TAC', accepted: true });
+  const id = await insertBooking(db, { userId, client, trip, instructions: str(body, 'instructions', 300), text: 'Booked by TAC', accepted: true, by: admin.name });
   return [201, { booking: forAdmin(await one(db, id)) }];
 }
 
@@ -182,5 +186,5 @@ module.exports = route({
   },
   POST: { auth: 'admin', run: create },
   PATCH: { auth: 'admin', run: change },
-  DELETE: { auth: 'admin', run: remove },
+  DELETE: { auth: 'admin', owner: true, run: remove },
 });

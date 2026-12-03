@@ -109,5 +109,5 @@ module.exports = route({
     },
   },
   PATCH: { auth: 'admin', run: update },
-  DELETE: { auth: 'admin', run: remove },
+  DELETE: { auth: 'admin', owner: true, run: remove },
 });

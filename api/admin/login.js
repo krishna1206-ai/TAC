@@ -1,4 +1,5 @@
 // POST /api/admin/login  { email, password }  ->  200 { email } + session cookie
+// For the owner (ADMIN_EMAIL) and for staff added on the panel (staff table).
 const {
   getConfig,
   notConfigured,
@@ -34,25 +35,30 @@ module.exports = async function login(req, res) {
     return send(res, 400, { error: 'bad_request' });
   }
 
-  // The password may have been changed from the panel (kept in the database).
+  // The owner (ADMIN_EMAIL; password may have been changed from the panel) or a staff member.
+  const isOwner = safeEqual(email, config.email);
   let hash = config.hash;
+  let member = null;
   if (!dbProblems().length) {
     try {
-      hash = (await adminPassword.effective(await getDb(), config)).hash;
+      const db = await getDb();
+      if (isOwner) hash = (await adminPassword.effective(db, config)).hash;
+      else [member] = await db('SELECT id, email, password_hash FROM staff WHERE email = $1', [email]);
     } catch (e) {
       console.error(e);
       return send(res, 500, { error: 'server_error' });
     }
   }
 
-  // Always check both, so a wrong email takes as long as a wrong password.
-  const emailOk = safeEqual(email, config.email);
-  const passwordOk = verifyPassword(password, hash);
-  if (!emailOk || !passwordOk) {
+  // Always check a password, so an unknown email takes as long as a wrong password.
+  const passwordOk = verifyPassword(password, member ? member.password_hash : hash);
+  if (!(isOwner || member) || !passwordOk) {
     await sleep(600); // slow down password guessing
     return send(res, 401, { error: 'invalid_credentials' });
   }
 
-  const token = createSession(config.email, config.secret);
-  return send(res, 200, { email: config.email }, { 'Set-Cookie': sessionCookie(req, token) });
+  const token = member
+    ? createSession(member.email, config.secret, Date.now(), { sid: member.id })
+    : createSession(config.email, config.secret);
+  return send(res, 200, { email }, { 'Set-Cookie': sessionCookie(req, token) });
 };

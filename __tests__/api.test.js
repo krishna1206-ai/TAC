@@ -4,6 +4,9 @@
  * @jest-environment node
  */
 
+// Some tests hash passwords and wait for whole-second session times.
+jest.setTimeout(20000);
+
 const { Readable } = require('stream');
 const auth = require('../api/_lib/auth');
 const db = require('../api/_lib/db');
@@ -26,6 +29,8 @@ const routes = {
   adminDrivers: require('../api/admin/drivers'),
   adminClients: require('../api/admin/clients'),
   adminTickets: require('../api/admin/tickets'),
+  adminStaff: require('../api/admin/staff'),
+  adminMe: require('../api/admin/me'),
 };
 
 /** Calls a handler like Vercel would; `jar` keeps cookies between calls. */
@@ -440,6 +445,82 @@ describe('admin: fare and payment', () => {
     expect(mine.paidAt).toBeUndefined();
     expect((await patch({ action: 'cancel', reason: 'Client asked to cancel' })).status).toBe(200); // unpaid again: can cancel
     expect((await patch({ action: 'price', distanceKm: 50 })).status).toBe(409); // cancelled
+  });
+});
+
+describe('admin: staff accounts', () => {
+  const staffJar = async (email, password) => {
+    const jar = {};
+    const r = await call(routes.adminLogin, { method: 'POST', jar, body: { email, password } });
+    return r.status === 200 ? jar : null;
+  };
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+
+  test('owner adds staff; staff work but cannot delete, undo payments or manage staff; names in history', async () => {
+    const owner = await adminJar();
+    const add = body => call(routes.adminStaff, { method: 'POST', jar: owner, body });
+    const bad = await add({});
+    expect(bad.status).toBe(422);
+    expect(Object.keys(bad.body.fields).sort()).toEqual(['email', 'name', 'password', 'role']);
+    expect((await add({ name: 'X Y', email: ENV.ADMIN_EMAIL, password: 'long enough pass', role: 'staff' })).body.fields.email).toMatch(/owner/);
+    const priya = (await add({ name: 'Priya Shah', email: 'Priya@TAC.in', password: 'priya-pass-123', role: 'staff' })).body.member;
+    expect(priya).toMatchObject({ name: 'Priya Shah', email: 'priya@tac.in', role: 'staff' });
+    expect((await add({ name: 'Other', email: 'priya@tac.in', password: 'another-pass-12', role: 'staff' })).body.fields.email).toMatch(/already/);
+    expect((await call(routes.adminStaff, { jar: owner })).body.staff.map(m => m.name)).toEqual(['Priya Shah']);
+
+    expect(await staffJar('priya@tac.in', 'wrong-password')).toBeNull();
+    const p = await staffJar('priya@tac.in', 'priya-pass-123');
+    expect((await call(routes.adminMe, { jar: p })).body).toEqual({ email: 'priya@tac.in', name: 'Priya Shah', role: 'staff', main: false });
+
+    // Daily work: accept a client booking; the history says who.
+    const client = {};
+    await signup(client);
+    const b = (await call(routes.bookings, { method: 'POST', jar: client, body: booking() })).body.booking;
+    const patch = (jar, body) => call(routes.adminBookings, { method: 'PATCH', jar, body: { id: b.id, ...body } });
+    const acc = await patch(p, { action: 'accept' });
+    expect(acc.status).toBe(200);
+    expect(acc.body.booking.history.at(-1)).toMatchObject({ text: 'Accepted by TAC', by: 'Priya Shah' });
+    const mine = (await call(routes.bookings, { jar: client })).body.bookings[0];
+    expect(mine.history.at(-1)).toEqual({ at: expect.any(Number), text: 'Accepted by TAC' }); // clients don't see staff names
+    const made = await call(routes.adminBookings, { method: 'POST', jar: p, body: { ...booking(), client: 'Walk In Co' } });
+    expect(made.body.booking.history[0]).toMatchObject({ text: 'Booked by TAC', by: 'Priya Shah' });
+
+    // Owner-only.
+    await patch(owner, { action: 'price', distanceKm: 10 });
+    await patch(p, { action: 'paid', method: 'Cash' });
+    expect((await patch(p, { action: 'unpaid' })).status).toBe(403);
+    expect((await patch(owner, { action: 'unpaid' })).status).toBe(200);
+    expect((await call(routes.adminStaff, { jar: p })).status).toBe(403);
+    expect((await call(routes.adminStaff, { method: 'POST', jar: p, body: { name: 'Sneaky', email: 'x@tac.in', password: 'sneaky-pass-12', role: 'owner' } })).status).toBe(403);
+    await patch(owner, { action: 'cancel', reason: 'Duplicate booking' });
+    expect((await call(routes.adminBookings, { method: 'DELETE', jar: p, url: '/?id=' + b.id })).status).toBe(403);
+    expect((await call(routes.adminDrivers, { method: 'DELETE', jar: p, url: '/?id=d6' })).status).toBe(403);
+    expect((await call(routes.adminBookings, { method: 'DELETE', jar: owner, url: '/?id=' + b.id })).status).toBe(200);
+
+    // Staff change their own password; the owner can reset it (signs them out) and remove them.
+    await wait(1100); // sessions are timed in whole seconds
+    const own = await call(routes.adminMe, { method: 'PATCH', jar: p, body: { currentPassword: 'priya-pass-123', newPassword: 'priya-new-pass-1' } });
+    expect(own.status).toBe(200);
+    expect((await call(routes.adminMe, { jar: p })).status).toBe(200); // this browser stays in
+    expect(await staffJar('priya@tac.in', 'priya-pass-123')).toBeNull();
+    await wait(1100);
+    await call(routes.adminStaff, { method: 'PATCH', jar: owner, body: { id: priya.id, newPassword: 'reset-by-owner-1' } });
+    expect((await call(routes.adminMe, { jar: p })).status).toBe(401); // signed out
+    const p2 = await staffJar('priya@tac.in', 'reset-by-owner-1');
+    expect(p2).not.toBeNull();
+    expect((await call(routes.adminStaff, { method: 'DELETE', jar: owner, url: '/?id=' + priya.id })).status).toBe(200);
+    expect((await call(routes.adminMe, { jar: p2 })).status).toBe(401);
+    expect(await staffJar('priya@tac.in', 'reset-by-owner-1')).toBeNull();
+  });
+
+  test('a staff member with the owner role can manage staff, but not remove or demote themselves', async () => {
+    const owner = await adminJar();
+    const amit = (await call(routes.adminStaff, { method: 'POST', jar: owner, body: { name: 'Amit', email: 'amit@tac.in', password: 'amit-pass-1234', role: 'owner' } })).body.member;
+    const a = await staffJar('amit@tac.in', 'amit-pass-1234');
+    expect((await call(routes.adminStaff, { jar: a })).status).toBe(200);
+    expect((await call(routes.adminStaff, { method: 'DELETE', jar: a, url: '/?id=' + amit.id })).status).toBe(409);
+    expect((await call(routes.adminStaff, { method: 'PATCH', jar: a, body: { id: amit.id, role: 'staff' } })).status).toBe(409);
+    expect((await call(routes.adminMe, { jar: a })).body).toMatchObject({ role: 'owner', main: false });
   });
 });
 

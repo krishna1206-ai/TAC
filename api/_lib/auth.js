@@ -70,9 +70,10 @@ function verifyToken(token, secret, now = Date.now()) {
   }
 }
 
-function createSession(email, secret, now = Date.now()) {
+/** Admin session. Staff sessions also carry `sid` (their staff id). */
+function createSession(email, secret, now = Date.now(), extra = {}) {
   const iat = Math.floor(now / 1000);
-  return sign({ sub: email, iat, exp: iat + SESSION_SECONDS }, secret);
+  return sign({ sub: email, iat, exp: iat + SESSION_SECONDS, ...extra }, secret);
 }
 
 /* ---------------- config ---------------- */
@@ -163,15 +164,21 @@ async function readJson(req) {
   return raw ? JSON.parse(raw) : {};
 }
 
-/** The signed-in admin's session ({ sub: email, iat, exp }), or null. */
+/**
+ * The signed-in admin's session ({ sub: email, iat, exp, sid? }), or null.
+ * The owner's has no sid; a staff member's has their staff id (checked against
+ * the database by the route).
+ */
 function adminSession(req, config) {
   const payload = verifyToken(getCookie(req, COOKIE), config.secret);
-  return payload && payload.role !== 'client' && safeEqual(payload.sub, config.email) ? payload : null;
+  if (!payload || payload.role === 'client') return null;
+  if (typeof payload.sid === 'string' && payload.sid) return payload;
+  return payload.sid === undefined && safeEqual(payload.sub, config.email) ? payload : null;
 }
-/** The signed-in admin's email, or null. */
+/** The signed-in owner's email, or null (staff sessions need the database; see app.js). */
 function currentAdmin(req, config) {
   const s = adminSession(req, config);
-  return s ? s.sub : null;
+  return s && !s.sid ? s.sub : null;
 }
 
 /* ---------------- client (receiver) sessions ---------------- */

@@ -4,7 +4,9 @@
 //   module.exports = route({
 //     GET: { auth: 'client', run: async ({ db, userId }) => ({ ... }) },
 //     POST: { auth: 'admin', run: async ({ db, body }) => [201, { ... }] },
+//     DELETE: { auth: 'admin', owner: true, run: ... },   // owner only, not staff
 //   });
+// Admin routes get ctx.admin = { id, email, name, role: 'owner' | 'staff' }.
 //
 // run() returns the JSON body (status 200) or [status, body, headers].
 // Throw fail(status, error, extra) to stop with an error response.
@@ -52,7 +54,6 @@ function route(handlers) {
         ctx.config = auth.getConfig();
         ctx.adminSession = auth.adminSession(req, ctx.config);
         if (!ctx.adminSession) fail(401, 'not_signed_in');
-        ctx.adminEmail = ctx.adminSession.sub;
       } else if (kind === 'client') {
         ctx.session = auth.clientSession(req, process.env.SESSION_SECRET);
         if (!ctx.session) fail(401, 'not_signed_in');
@@ -68,11 +69,25 @@ function route(handlers) {
       }
       ctx.db = await getDb();
       if (ctx.adminSession) {
-        // Sessions made before the admin password was last changed are signed out.
-        ctx.adminPassword = await adminPassword.effective(ctx.db, ctx.config);
-        if (ctx.adminSession.iat < Math.floor(ctx.adminPassword.changedAt / 1000)) {
+        // Who is signed in: the owner (ADMIN_EMAIL) or a staff member. Sessions made
+        // before their password was last changed, or of removed staff, are signed out.
+        const s = ctx.adminSession;
+        let changedAt;
+        if (s.sid) {
+          const [m] = await ctx.db('SELECT id, email, name, role, pw_changed_at FROM staff WHERE id = $1', [s.sid]);
+          if (m && m.email === s.sub) {
+            ctx.admin = { id: m.id, email: m.email, name: m.name, role: m.role === 'owner' ? 'owner' : 'staff' };
+            changedAt = Number(m.pw_changed_at) || 0;
+          }
+        } else {
+          ctx.adminPassword = await adminPassword.effective(ctx.db, ctx.config);
+          ctx.admin = { id: 'owner', email: ctx.config.email, name: 'Owner', role: 'owner', main: true };
+          changedAt = ctx.adminPassword.changedAt;
+        }
+        if (!ctx.admin || s.iat < Math.floor(changedAt / 1000)) {
           return auth.send(res, 401, { error: 'not_signed_in' }, { 'Set-Cookie': auth.clearCookie(req) });
         }
+        if (h.owner && ctx.admin.role !== 'owner') fail(403, 'owner_only', { message: 'Only the owner can do this.' });
       }
       if (ctx.session) {
         // The account must still exist, and the session must be newer than the

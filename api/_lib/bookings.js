@@ -52,6 +52,7 @@ function forClient(r) {
   const v = VEHICLES[b.vehicleId];
   return {
     ...b,
+    history: b.history.map(({ at, text }) => ({ at, text })), // without staff names
     sender: `${v ? v.name : 'Vehicle'} booking`,
     mode: 'Road',
     progress: PROGRESS[b.step] ?? 0,
@@ -141,7 +142,7 @@ function cancelReason(body, list) {
 
 const crypto = require('crypto');
 /** Inserts a booking with a fresh TAC-B id (retrying on the rare clash); returns the id. */
-async function insertBooking(db, { userId, client, trip, instructions, text, accepted = false }) {
+async function insertBooking(db, { userId, client, trip, instructions, text, accepted = false, by }) {
   const now = Date.now();
   for (let i = 0; i < 5; i++) {
     const id = 'TAC-B' + crypto.randomInt(100000, 1000000);
@@ -151,7 +152,7 @@ async function insertBooking(db, { userId, client, trip, instructions, text, acc
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 'booked', -1, $15, $16, $16, $17)
        ON CONFLICT (id) DO NOTHING RETURNING id`,
       [id, userId || null, client, trip.pickup, trip.drop, trip.vehicleId, trip.goods, trip.weightKg, trip.helper, trip.payment,
-        trip.eta, trip.pickupDate, trip.slot, instructions || null, JSON.stringify([{ at: now, text }]), now, accepted ? now : null],
+        trip.eta, trip.pickupDate, trip.slot, instructions || null, JSON.stringify([by ? { at: now, text, by } : { at: now, text }]), now, accepted ? now : null],
     );
     if (rows.length) return id;
   }

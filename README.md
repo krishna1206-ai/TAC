@@ -128,5 +128,11 @@ The new one is stored in the database (`settings` table) and signs out other adm
 sessions. It applies only while `ADMIN_PASSWORD_HASH` is unchanged, so running the setup
 script again (and redeploying) is the way back in after a forgotten password.
 
+**Staff accounts:** the owner (`ADMIN_EMAIL`) adds staff under Account → Staff (`staff` table,
+`/api/admin/staff`). Staff sign in on the same page with their email. Role **Staff** handles the
+daily work; deleting records, undoing payments, Reports and managing staff are for role
+**Owner** (checked on the server). Booking history entries record who made each change
+(shown in the admin panel only). The API now uses 12 Vercel functions, the Hobby plan limit.
+
 **Locally**, without `DATABASE_URL`, the API uses Node's built-in SQLite in `.data/tac.db`
 (git-ignored). `npm test` runs the API tests on an in-memory database.
