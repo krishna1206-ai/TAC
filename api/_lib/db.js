@@ -266,17 +266,19 @@ async function migrate(query) {
     // server connects as the table owner, which RLS doesn't apply to.
     for (const t of TABLES) await query(`ALTER TABLE ${t} ENABLE ROW LEVEL SECURITY`);
   }
-  const [{ n }] = await query('SELECT COUNT(*) AS n FROM drivers');
-  // Sample drivers for a new install, unless the owner has deleted the test data.
-  const [off] = await query("SELECT key FROM settings WHERE key = 'starter_drivers_removed'");
-  if (Number(n) === 0 && !off) {
+  // The 6 sample drivers, added once per database (again after the owner asked for them back
+  // on 3 Dec 2026). Once added, deleting them (Delete test data) keeps them gone.
+  const [added] = await query("SELECT key FROM settings WHERE key = 'sample_drivers_added_2'");
+  if (!added) {
     const now = Date.now();
     for (const [id, name, phone, vehicle, plate, trips] of STARTER_DRIVERS) {
       await query(
-        'INSERT INTO drivers (id, name, phone, vehicle, plate, trips, removed, created_at) VALUES ($1, $2, $3, $4, $5, $6, 0, $7) ON CONFLICT (id) DO NOTHING',
+        `INSERT INTO drivers (id, name, phone, vehicle, plate, trips, removed, created_at) VALUES ($1, $2, $3, $4, $5, $6, 0, $7)
+         ON CONFLICT (id) DO UPDATE SET removed = 0`,
         [id, name, phone, vehicle, plate, trips, now],
       );
     }
+    await query("INSERT INTO settings (key, value) VALUES ('sample_drivers_added_2', $1) ON CONFLICT (key) DO NOTHING", [String(now)]);
   }
 }
 
