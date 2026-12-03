@@ -142,6 +142,14 @@
   .paid-box strong { color:var(--success); }
   .paid-box .btn { margin-left:auto; }
   .due { color:var(--amber); }
+  .rgrid { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-top:14px; }
+  .rwrap { overflow-x:auto; }
+  .rtable td, .rtable th { padding:9px 10px; white-space:nowrap; }
+  .rtable th:first-child, .rtable td:first-child { padding-left:0; white-space:normal; }
+  .rtable .num { text-align:right; font-variant-numeric:tabular-nums; }
+  .rtable tbody tr { cursor:default; }
+  .rtable tfoot td { font-weight:800; border-top:1px solid var(--ring); border-bottom:0; }
+  .rtable .empty { padding:12px 0; text-align:left; }
   .tabs button.late { color:var(--error); border-color:color-mix(in srgb, var(--error) 45%, transparent); }
   .sc-group + .sc-group { margin-top:22px; }
   .sc-slot { font-size:13px; color:var(--muted); text-transform:uppercase; letter-spacing:.06em; margin:0 0 8px; display:flex; gap:10px; align-items:baseline; }
@@ -212,7 +220,7 @@
   @keyframes slideup { from { transform:translateY(12px); opacity:0 } }
 
   /* ---------- responsive ---------- */
-  @media (max-width:1100px) { .kpis { grid-template-columns:repeat(2, 1fr); } .grid2 { grid-template-columns:1fr; } }
+  @media (max-width:1100px) { .kpis { grid-template-columns:repeat(2, 1fr); } .grid2, .rgrid { grid-template-columns:1fr; } }
   @media (max-width:860px) {
     .sc-item { flex-direction:column; align-items:stretch; gap:8px; }
     .sc-side { flex-direction:row; flex-wrap:wrap; align-items:center; gap:10px; }
@@ -300,6 +308,8 @@
       <svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14c2.2.6 3.5 2.8 3.5 6"/></svg>Clients</button>
     <button class="nav-btn" data-page="support">
       <svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.8 7L4 20l1.1-4.6A8 8 0 1 1 21 12z"/></svg>Support<span class="count" id="support-count" hidden></span></button>
+    <button class="nav-btn" data-page="reports">
+      <svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Reports</button>
     <div class="me"><span class="avatar" id="me-avatar">A</span><div><strong id="me-name">Admin</strong><button id="logout">Sign out</button></div></div>
   </aside>
 
@@ -369,6 +379,22 @@
       </div>
       <div class="tickets" id="sp-list"></div>
       <p class="empty" id="sp-empty" hidden></p>
+    </section>
+
+    <section data-page="reports" hidden>
+      <div class="toolbar">
+        <div class="tabs" id="rp-periods" role="tablist"></div>
+        <button class="btn" id="rp-csv">⬇ Download CSV</button>
+      </div>
+      <div class="kpis" id="rp-kpis"></div>
+      <div class="card"><h2 id="rp-by-title">By day</h2><div class="rwrap" id="rp-rows"></div></div>
+      <div class="rgrid">
+        <div class="card"><h2>By vehicle</h2><div class="rwrap" id="rp-vehicles"></div></div>
+        <div class="card"><h2>Payments received</h2><div class="rwrap" id="rp-payments"></div></div>
+        <div class="card"><h2>Top clients</h2><div class="rwrap" id="rp-clients"></div></div>
+        <div class="card"><h2>Cancel reasons</h2><div class="rwrap" id="rp-reasons"></div></div>
+      </div>
+      <p class="hint" id="rp-note"></p>
     </section>
   </main>
 </div>
@@ -564,7 +590,7 @@ $('logout').addEventListener('click', async () => {
 });
 
 /* ---------------- navigation ---------------- */
-const PAGES = { overview: 'Overview', bookings: 'Bookings', schedule: 'Pickup schedule', drivers: 'Drivers', clients: 'Clients', support: 'Support' };
+const PAGES = { overview: 'Overview', bookings: 'Bookings', schedule: 'Pickup schedule', reports: 'Reports', drivers: 'Drivers', clients: 'Clients', support: 'Support' };
 function go(page) {
   if (!PAGES[page]) page = 'overview';
   document.querySelectorAll('main > section').forEach(s => (s.hidden = s.dataset.page !== page));
@@ -706,6 +732,125 @@ function renderSchedule() {
   $('today-count').textContent = urgent;
 }
 $('sc-days').addEventListener('click', e => { const b = e.target.closest('[data-sc]'); if (b) { scDay = b.dataset.sc; renderSchedule(); } });
+
+/* ---------------- reports ---------------- */
+// Worked out in the browser from the bookings the panel has loaded (the newest 500).
+const istDay = t => new Date(t).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+const istTime = t => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' });
+const deliveredAt = b => (b.status === 'delivered' && b.history.find(h => h.text === 'Delivered')?.at) || null;
+const monthName = k => new Date(`${k}-15T12:00:00+05:30`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata' });
+function periods() {
+  const today = ymd(0), [y, m] = today.split('-').map(Number);
+  const prev = m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`;
+  return [ // key, tab label, is this day (YYYY-MM-DD) in it?, rows by day or month
+    ['month', 'This month', d => d.startsWith(today.slice(0, 7)), 'day'],
+    ['last', 'Last month', d => d.startsWith(prev), 'day'],
+    ['30', 'Last 30 days', d => d >= ymd(-29) && d <= today, 'day'],
+    ['year', 'This year', d => d.startsWith(String(y)), 'month'],
+  ];
+}
+let rpPeriod = 'month';
+/** Bookings made, delivered and paid in the chosen period (each by its own date). */
+function reportData() {
+  const [, label, inP, by] = periods().find(p => p[0] === rpPeriod);
+  return {
+    label, by,
+    made: BOOKINGS.filter(b => b.createdAt && inP(istDay(b.createdAt))),
+    delivered: BOOKINGS.filter(b => deliveredAt(b) && inP(istDay(deliveredAt(b)))),
+    paid: BOOKINGS.filter(b => b.paidAt && inP(istDay(b.paidAt))),
+  };
+}
+/** A small table: head = [[label, numeric?]...], rows = arrays of cells (already escaped). */
+function miniTable(head, rows, empty, foot) {
+  if (!rows.length) return `<p class="empty">${empty}</p>`;
+  const td = (c, i) => `<td class="${head[i][1] ? 'num' : ''}">${c}</td>`;
+  return `<table class="rtable"><thead><tr>${head.map(([h, n]) => `<th class="${n ? 'num' : ''}">${h}</th>`).join('')}</tr></thead>
+    <tbody>${rows.map(r => `<tr>${r.map(td).join('')}</tr>`).join('')}</tbody>
+    ${foot ? `<tfoot><tr>${foot.map(td).join('')}</tr></tfoot>` : ''}</table>`;
+}
+const sum = (list, f) => list.reduce((s, b) => s + (f(b) || 0), 0);
+/** Group a list by a key; returns [[key, items]...] in first-seen order. */
+const groupBy = (list, key) => [...list.reduce((m, b) => m.set(key(b), [...(m.get(key(b)) || []), b]), new Map())];
+
+function renderReports() {
+  $('rp-periods').innerHTML = periods().map(([k, l]) => `<button role="tab" data-rp="${k}" aria-selected="${k === rpPeriod}">${l}</button>`).join('');
+  const { made, delivered, paid, by } = reportData();
+  const cancelled = made.filter(b => b.status === 'cancelled');
+  const due = BOOKINGS.filter(toCollect);
+  const dueAmount = sum(due, b => b.fare), noFare = due.filter(b => !b.fare).length;
+
+  $('rp-kpis').innerHTML = [
+    ['Bookings', made.length, cancelled.length ? `${cancelled.length} cancelled (${Math.round(cancelled.length / made.length * 100)}%)` : 'none cancelled', '#fff'],
+    ['Delivered', delivered.length, `${rs(sum(delivered, b => b.fare))} in fares`, 'var(--success)'],
+    ['Collected', rs(sum(paid, b => b.fare)), `${paid.length} payment${paid.length === 1 ? '' : 's'}`, 'var(--success)'],
+    ['To collect', rs(dueAmount), due.length ? `${due.length} delivered trip${due.length > 1 ? 's' : ''}${noFare ? `, ${noFare} without a fare` : ''} · all time` : 'nothing due · all time', due.length ? 'var(--amber)' : '#fff'],
+  ].map(([l, v, s, c]) => `<div class="kpi"><span>${l}</span><strong style="color:${c}">${v}</strong><small>${s}</small></div>`).join('');
+
+  // By day or month, newest first.
+  const keyOf = t => (by === 'day' ? istDay(t) : istDay(t).slice(0, 7));
+  const keys = [...new Set([...made.map(b => keyOf(b.createdAt)), ...delivered.map(b => keyOf(deliveredAt(b))), ...paid.map(b => keyOf(b.paidAt))])].sort().reverse();
+  const row = k => {
+    const m = made.filter(b => keyOf(b.createdAt) === k), d = delivered.filter(b => keyOf(deliveredAt(b)) === k), p = paid.filter(b => keyOf(b.paidAt) === k);
+    return [m.length, m.filter(b => b.status === 'cancelled').length, d.length, rs(sum(p, b => b.fare))];
+  };
+  $('rp-by-title').textContent = by === 'day' ? 'By day' : 'By month';
+  $('rp-rows').innerHTML = miniTable(
+    [[by === 'day' ? 'Day' : 'Month'], ['Booked', 1], ['Cancelled', 1], ['Delivered', 1], ['Collected', 1]],
+    keys.map(k => [esc(by === 'day' ? dayName(k) : monthName(k)), ...row(k)]),
+    'No bookings in this period.',
+    [ 'Total', made.length, cancelled.length, delivered.length, rs(sum(paid, b => b.fare))],
+  );
+
+  const live = made.filter(b => b.status !== 'cancelled');
+  $('rp-vehicles').innerHTML = miniTable([['Vehicle'], ['Trips', 1], ['Collected', 1]],
+    groupBy(live, b => b.vehicleId).sort((a, b) => b[1].length - a[1].length)
+      .map(([v, list]) => [esc(VEHICLES[v]?.name || v), list.length, rs(sum(list.filter(b => b.paidAt), b => b.fare))]),
+    'No trips.');
+  $('rp-payments').innerHTML = miniTable([['Method'], ['Payments', 1], ['Amount', 1]],
+    groupBy(paid, b => b.payment || 'Cash').sort((a, b) => sum(b[1], x => x.fare) - sum(a[1], x => x.fare))
+      .map(([m, list]) => [esc(m), list.length, rs(sum(list, b => b.fare))]),
+    'No payments recorded in this period.');
+  $('rp-clients').innerHTML = miniTable([['Client'], ['Bookings', 1], ['Paid', 1]],
+    groupBy(live, b => b.client).sort((a, b) => b[1].length - a[1].length || sum(b[1], x => x.paidAt && x.fare) - sum(a[1], x => x.paidAt && x.fare)).slice(0, 8)
+      .map(([c, list]) => [esc(c), list.length, rs(sum(list, b => b.paidAt && b.fare))]),
+    'No clients yet.');
+  $('rp-reasons').innerHTML = miniTable([['Reason'], ['Cancelled', 1]],
+    groupBy(cancelled, b => `${b.cancelReason || 'No reason given'} (${cancelledBy(b).trim() || 'cancelled'})`).sort((a, b) => b[1].length - a[1].length)
+      .map(([r, list]) => [esc(r), list.length]),
+    'No cancellations. 🎉');
+  $('rp-note').textContent = (BOOKINGS.length >= 500 ? 'Only the newest 500 bookings are counted. ' : '')
+    + 'Bookings and cancellations count by the day they were booked, deliveries by the day delivered, and money by the day it was received (India time).';
+}
+$('rp-periods').addEventListener('click', e => { const b = e.target.closest('[data-rp]'); if (b) { rpPeriod = b.dataset.rp; renderReports(); } });
+
+/** Downloads the period's bookings as a CSV file that opens in Excel. */
+function downloadCsv() {
+  const { made, delivered, paid, label } = reportData();
+  const list = [...new Map([...made, ...delivered, ...paid].map(b => [b.id, b])).values()].sort((a, b) => a.createdAt - b.createdAt);
+  if (!list.length) return toast(`No bookings in ${label.toLowerCase()}.`);
+  const when = t => (t ? `${istDay(t)} ${istTime(t)}` : '');
+  const cols = [
+    ['Booking ID', b => b.id], ['Booked on', b => when(b.createdAt)], ['Client', b => b.client], ['Walk-in', b => (b.userId ? 'No' : 'Yes')],
+    ['Pickup date', b => b.pickupDate || ''], ['Time slot', b => b.slot || ''], ['From', b => b.from], ['To', b => b.to],
+    ['Vehicle', b => VEHICLES[b.vehicleId]?.name || b.vehicleId], ['Goods', b => b.goods], ['Weight (kg)', b => b.weightKg], ['Loading help', b => (b.helper ? 'Yes' : 'No')],
+    ['Status', b => stageInfo(stage(b)).label], ['Driver', b => driverById(b.driverId)?.name || ''], ['Driver phone', b => driverById(b.driverId)?.phone || ''],
+    ['Delivered on', b => when(deliveredAt(b))], ['Distance (km)', b => b.distanceKm || ''], ['Fare (Rs)', b => b.fare || ''],
+    ['Paid', b => (b.paidAt ? 'Yes' : 'No')], ['Paid on', b => when(b.paidAt)], ['Payment method', b => b.payment || ''],
+    ['Cancel reason', b => (b.status === 'cancelled' ? `${b.cancelReason || 'No reason given'} (${cancelledBy(b).trim() || 'cancelled'})` : '')],
+  ];
+  // Quote every cell; stop Excel treating typed text like "=..." as a formula.
+  const cell = v => { let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
+  const csv = [cols.map(c => c[0]), ...list.map(b => cols.map(c => c[1](b)))].map(r => r.map(cell).join(',')).join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }));
+  a.download = `tac-bookings-${label.toLowerCase().replace(/\s+/g, '-')}-${ymd(0)}.csv`;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  toast(`Downloaded ${list.length} booking${list.length > 1 ? 's' : ''}`);
+}
+$('rp-csv').addEventListener('click', downloadCsv);
 
 /* ---------------- drivers ---------------- */
 const currentTrip = d => BOOKINGS.find(b => b.driverId === d.id && isActive(b));
@@ -1357,7 +1502,7 @@ function openTicket(id) {
 }
 
 /* ---------------- render + live sync ---------------- */
-function renderAll(flashId) { renderOverview(); renderBookings(flashId); renderSchedule(); renderDrivers(); renderClients(); renderSupport(); }
+function renderAll(flashId) { renderOverview(); renderBookings(flashId); renderSchedule(); renderReports(); renderDrivers(); renderClients(); renderSupport(); }
 
 // Live: check the server for new bookings and changes (e.g. a client cancelled)
 // every 15 seconds while the panel is open and visible.
