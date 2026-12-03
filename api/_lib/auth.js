@@ -166,7 +166,37 @@ async function readJson(req) {
 /** The signed-in admin's email, or null. */
 function currentAdmin(req, config) {
   const payload = verifyToken(getCookie(req, COOKIE), config.secret);
-  return payload && safeEqual(payload.sub, config.email) ? payload.sub : null;
+  return payload && payload.role !== 'client' && safeEqual(payload.sub, config.email) ? payload.sub : null;
+}
+
+/* ---------------- client (receiver) sessions ---------------- */
+// Clients sign in with their own accounts (users table). Their session is a
+// separate cookie, signed with the same SESSION_SECRET and marked role "client",
+// so it can never pass as an admin session.
+
+const CLIENT_COOKIE = 'tac_session';
+const CLIENT_SECONDS = 30 * 24 * 60 * 60; // 30 days
+
+const secretProblems = (env = process.env) =>
+  configProblems(env).filter(p => p.startsWith('SESSION_SECRET'));
+
+function createClientSession(userId, secret, now = Date.now()) {
+  const iat = Math.floor(now / 1000);
+  return sign({ sub: userId, role: 'client', iat, exp: iat + CLIENT_SECONDS }, secret);
+}
+
+function clientCookie(req, token) {
+  return `${CLIENT_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${CLIENT_SECONDS}${isHttps(req) ? '; Secure' : ''}`;
+}
+
+function clearClientCookie(req) {
+  return `${CLIENT_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${isHttps(req) ? '; Secure' : ''}`;
+}
+
+/** The signed-in client's user id, or null. */
+function currentUserId(req, secret) {
+  const payload = verifyToken(getCookie(req, CLIENT_COOKIE), secret);
+  return payload && payload.role === 'client' && typeof payload.sub === 'string' ? payload.sub : null;
 }
 
 module.exports = {
@@ -188,4 +218,11 @@ module.exports = {
   send,
   readJson,
   currentAdmin,
+  CLIENT_COOKIE,
+  CLIENT_SECONDS,
+  secretProblems,
+  createClientSession,
+  clientCookie,
+  clearClientCookie,
+  currentUserId,
 };

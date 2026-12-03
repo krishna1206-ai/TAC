@@ -325,7 +325,7 @@
       </div>
 
       <div class="rise" style="--i:4">
-        <div class="section-head"><h2 id="list-title">Your shipments</h2><span>Sample data</span></div>
+        <div class="section-head"><h2 id="list-title">Your shipments</h2></div>
         <div id="list"></div>
         <p class="empty" id="empty" hidden></p>
       </div>
@@ -334,10 +334,9 @@
     <!-- SHIPMENTS -->
     <section class="view" data-view="shipments" hidden>
       <h1>Shipments</h1>
-      <p class="sub">Everything sent to you. Tap one to track it.</p>
+      <p class="sub">Your vehicle bookings. Tap one to track it.</p>
       <div class="filters" role="tablist" id="filters"></div>
       <div id="ship-list"></div>
-      <p class="sample">Sample data</p>
     </section>
 
     <!-- BOOK -->
@@ -518,41 +517,41 @@
 </main>
 
 <script>
-  // Sample data until there is a backend.
   const STEPS = ['Picked up', 'In transit', 'Out for delivery', 'Delivered'];
   const LABEL = { booked: 'Booked', out: 'Out for delivery', transit: 'In transit', delivered: 'Delivered', cancelled: 'Cancelled' };
   const COLOR = { booked: '#B98CFF', out: '#FF7A2F', transit: '#5B8CFF', delivered: '#3DD68C', cancelled: '#8A93A8' };
   const isActive = s => s.status !== 'delivered' && s.status !== 'cancelled';
-  const SAMPLE = [
-    { id: 'TAC-48213', sender: 'Mehta Textiles', from: 'Ahmedabad', to: 'Surat', mode: 'Road', status: 'out', step: 2, progress: .82, eta: 'Today, 4:30 – 6:00 PM', contents: '2 cartons · 18 kg' },
-    { id: 'TAC-47155', sender: 'Kerala Spices Co.', from: 'Kochi', to: 'Surat', mode: 'Air', status: 'transit', step: 1, progress: .55, eta: 'Thu, 3 Dec', contents: '1 box · 6 kg' },
-    { id: 'TAC-47790', sender: 'Bharat Electronics', from: 'Delhi', to: 'Surat', mode: 'Rail', status: 'transit', step: 1, progress: .35, eta: 'Fri, 4 Dec', contents: '1 pallet · 120 kg' },
-    { id: 'TAC-46022', sender: 'Patel Hardware', from: 'Rajkot', to: 'Surat', mode: 'Road', status: 'delivered', step: 3, progress: 1, eta: 'Delivered Mon, 30 Nov', contents: '3 cartons · 42 kg' },
-  ];
-  // Everything below is kept in this browser's localStorage until there is a backend.
-  const readJSON = (k, fallback) => { try { return JSON.parse(localStorage.getItem(k)) ?? fallback; } catch { return fallback; } };
-  const writeJSON = (k, v) => localStorage.setItem(k, JSON.stringify(v));
-  // Vehicle bookings made on this device (shared with admin.html).
-  const loadBookings = () => readJSON('tac_bookings', []);
-  // Bookings first, then sample shipments; ratings of sample shipments live in tac_ratings.
-  const loadShipments = () => {
-    const ratings = readJSON('tac_ratings', {});
-    return [...loadBookings(), ...SAMPLE].map(s => (!s.rating && ratings[s.id] ? { ...s, rating: ratings[s.id] } : s));
-  };
-  const SHIPMENTS = loadShipments();
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  // ---------- server ----------
+  // Everything is stored on the server (/api/*). The session is an HttpOnly cookie.
+  async function api(path, options = {}) {
+    let res, data = {};
+    try {
+      res = await fetch(path, {
+        credentials: 'same-origin', ...options,
+        headers: { 'Content-Type': 'application/json' },
+        body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      });
+    } catch {
+      toast("Can't reach the server. Check your connection.");
+      return { ok: false, status: 0, data };
+    }
+    try { data = await res.json(); } catch {}
+    if (res.status === 401) location.replace('login.html'); // not signed in (or session expired)
+    else if (!res.ok && !data.fields) toast(data.message || (res.status === 503 ? 'The server is not set up yet.' : 'Something went wrong. Please try again.'));
+    return { ok: res.ok, status: res.status, data };
+  }
+
+  let ME = { profile: { name: '', phone: '', email: '' }, instructions: '', notifReadAt: 0, createdAt: Date.now(), addresses: [] };
+  const SHIPMENTS = []; // this client's bookings, newest first
+  const setShipments = list => SHIPMENTS.splice(0, SHIPMENTS.length, ...list);
   const featured = () => SHIPMENTS.find(s => s.status === 'out') || SHIPMENTS.find(s => s.status === 'transit')
     || SHIPMENTS.find(s => s.status === 'booked') || SHIPMENTS[0];
-  const $ = id => document.getElementById(id);
-  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   // ---------- user ----------
-  const loginName = (localStorage.getItem('tac_user') || '').trim();
-  let profile = readJSON('tac_profile', null);
-  if (!profile || (loginName && profile.loginName !== loginName)) {
-    // First visit after logging in: start the profile from the login name.
-    profile = { name: loginName, phone: '', email: '', loginName };
-    writeJSON('tac_profile', profile);
-  }
+  let profile = ME.profile;
   const initialsOf = n => n.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('') || 'T';
   function renderUser() {
     const first = profile.name.split(/\s+/)[0] || '';
@@ -564,7 +563,6 @@
     $('p-name').textContent = profile.name || 'TAC member';
     $('p-contact').textContent = [profile.phone, profile.email].filter(Boolean).join(' · ') || 'Add your phone and email';
   }
-  renderUser();
 
   // ---------- shared pieces ----------
   const chipHTML = st => `<span class="chip" style="color:${COLOR[st]};border-color:${COLOR[st]}55;background:${COLOR[st]}1A">${LABEL[st]}</span>`;
@@ -659,8 +657,15 @@
   let next;
   function renderOverview() {
     next = featured();
-    $('hero').innerHTML = heroHTML(next);
-    animateTrack($('hero'), next);
+    if (next) {
+      $('hero').innerHTML = heroHTML(next);
+      animateTrack($('hero'), next);
+    } else {
+      $('hero').innerHTML = `<p class="label">No bookings yet</p>
+        <p class="eta">Book your first vehicle</p>
+        <p class="from">Choose a vehicle, a time and your goods. We'll assign a driver.</p>
+        <button class="bbtn" data-goto="book" style="margin-top:14px">Book a vehicle</button>`;
+    }
     const count = f => SHIPMENTS.filter(f).length;
     $('stats').innerHTML = [
       ['Incoming', count(isActive), '#fff'],
@@ -668,7 +673,6 @@
       ['Delivered', count(s => s.status === 'delivered'), '#3DD68C'],
     ].map(([l, n, c]) => `<div class="stat"><strong style="color:${c}">${n}</strong><span>${l}</span></div>`).join('');
   }
-  renderOverview();
 
   function renderHome(q = '') {
     q = q.trim().toLowerCase();
@@ -679,8 +683,8 @@
     $('empty').hidden = list.length > 0;
     $('empty').textContent = `No shipment matches “${q}”.`; // textContent, so no escaping needed
     $('clear').hidden = !q;
+    if (!q && !list.length) { $('empty').hidden = false; $('empty').textContent = 'Your bookings will show here.'; }
   }
-  renderHome();
   $('q').addEventListener('input', e => renderHome(e.target.value));
   $('clear').addEventListener('click', () => { $('q').value = ''; renderHome(); $('q').focus(); });
   $('avatar').addEventListener('click', () => show('profile'));
@@ -693,15 +697,9 @@
   }
 
   // ---------- notifications ----------
-  const NOW = Date.now(), MIN = 6e4, HR = 36e5;
-  const SAMPLE_NOTIFS = [
-    { id: 'n1', at: NOW - 25 * MIN, title: 'Out for delivery', body: 'TAC-48213 from Mehta Textiles arrives today, 4:30 – 6:00 PM.', shipmentId: 'TAC-48213' },
-    { id: 'n2', at: NOW - 3 * HR, title: 'On the way', body: 'TAC-47155 from Kerala Spices Co. left Kochi by air.', shipmentId: 'TAC-47155' },
-    { id: 'n3', at: NOW - 50 * HR, title: 'Delivered', body: 'TAC-46022 from Patel Hardware was delivered. Tap to rate it.', shipmentId: 'TAC-46022' },
-    { id: 'n4', at: NOW - 74 * HR, title: 'Welcome to TAC', body: 'Track deliveries and book vehicles, all in one place.' },
-  ];
-  let readAt = Number(localStorage.getItem('tac_notif_read'));
-  if (!readAt) { readAt = NOW - 4 * HR; localStorage.setItem('tac_notif_read', readAt); }
+  const MIN = 6e4;
+  // Notifications are made from each booking's history; "read up to" is saved on the server.
+  let readAt = 0;
 
   // One booking history entry (written by the client or admin.html) -> notification.
   function notifFrom(s, h, i) {
@@ -719,7 +717,7 @@
   }
   const notifications = () => [
     ...SHIPMENTS.flatMap(s => (s.history || []).map((h, i) => notifFrom(s, h, i)).filter(Boolean)),
-    ...SAMPLE_NOTIFS,
+    { id: 'welcome', at: ME.createdAt, title: 'Welcome to TAC', body: 'Book vehicles and track your deliveries, all in one place.' },
   ].sort((a, b) => b.at - a.at);
   const timeAgo = t => { const m = Math.round((Date.now() - t) / MIN); return m < 1 ? 'Just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
 
@@ -744,10 +742,9 @@
   ON_ENTER.notifications = renderNotifs;
   $('notif-read').addEventListener('click', () => {
     readAt = Date.now();
-    localStorage.setItem('tac_notif_read', readAt);
     renderNotifs(); renderBadge();
+    api('/api/me', { method: 'PATCH', body: { notifReadAt: readAt } });
   });
-  renderBadge();
 
   // ---------- shipments ----------
   const FILTERS = { all: ['All', () => true], incoming: ['Incoming', isActive], delivered: ['Delivered', s => s.status === 'delivered'] };
@@ -761,15 +758,16 @@
     const b = e.target.closest('[data-filter]');
     if (b) { filter = b.dataset.filter; renderShipments(); }
   });
-  renderShipments();
 
   // ---------- track ----------
   function renderTrack(id) {
     id = id.trim();
     const out = $('track-out');
     if (!id) {
-      out.innerHTML = `<p class="hint">Try one of yours:</p><div class="suggest">${
-        SHIPMENTS.filter(isActive).slice(0, 4).map(s => `<button data-open="${esc(s.id)}">${esc(s.id)}</button>`).join('')}</div>`;
+      const recent = SHIPMENTS.filter(isActive).slice(0, 4);
+      out.innerHTML = recent.length ? `<p class="hint">Try one of yours:</p><div class="suggest">${
+        recent.map(s => `<button data-open="${esc(s.id)}">${esc(s.id)}</button>`).join('')}</div>`
+        : '<p class="hint">Enter a booking ID, e.g. TAC-B123456.</p>';
       return;
     }
     const s = SHIPMENTS.find(x => x.id.toLowerCase() === id.toLowerCase());
@@ -806,7 +804,6 @@
     animateTrack(out, s);
   }
   $('track-form').addEventListener('submit', e => { e.preventDefault(); renderTrack($('track-id').value); });
-  renderTrack('');
 
   // ---------- manage bookings: cancel, rate, book again ----------
   const STAR_LABEL = ['', 'Poor', 'Okay', 'Good', 'Great', 'Excellent'];
@@ -826,26 +823,40 @@
         <button class="bbtn" data-rate="${esc(s.id)}">Submit rating</button></div>`;
   }
 
-  // Re-read everything after a change (here, in admin.html, or in another tab).
-  function refreshAll() {
-    SHIPMENTS.splice(0, SHIPMENTS.length, ...loadShipments());
+  // Re-draw everything from SHIPMENTS.
+  function renderAll() {
     renderOverview(); renderHome($('q').value); renderShipments(); renderBadge();
     if (current === 'notifications') renderNotifs();
     const id = $('track-id').value.trim();
-    if (current === 'track' && id) renderTrack(id);
+    if (current === 'track') renderTrack(id);
   }
-  function updateBooking(id, change) {
-    writeJSON('tac_bookings', loadBookings().map(b => (b.id === id ? change(b) : b)));
-    refreshAll();
+  // Fetch the latest bookings (the admin may have assigned a driver or moved a trip on).
+  async function refreshAll() {
+    const r = await api('/api/bookings');
+    if (!r.ok) return;
+    // Don't re-draw if nothing changed (keeps a half-typed rating comment).
+    if (JSON.stringify(r.data.bookings) === JSON.stringify(SHIPMENTS)) return;
+    setShipments(r.data.bookings);
+    renderAll();
+  }
+  // Apply a server change to one booking and re-draw.
+  async function changeBooking(body) {
+    const r = await api('/api/bookings', { method: 'PATCH', body });
+    if (r.ok) {
+      setShipments(SHIPMENTS.map(s => (s.id === body.id ? r.data.booking : s)));
+      renderAll();
+    } else if (r.status === 409) refreshAll();
+    return r.ok;
   }
 
-  document.addEventListener('click', e => {
+  document.addEventListener('click', async e => {
     const cancel = e.target.closest('[data-cancel]');
     if (cancel) {
       const id = cancel.dataset.cancel;
       if (!confirm(`Cancel ${id}? There is no charge before pickup.`)) return;
-      updateBooking(id, b => ({ ...b, status: 'cancelled', history: [...(b.history || []), { at: Date.now(), text: 'Cancelled by you' }] }));
-      return toast(`${id} cancelled`);
+      cancel.disabled = true;
+      if (await changeBooking({ id, action: 'cancel' })) toast(`${id} cancelled`);
+      return;
     }
     const again = e.target.closest('[data-again]');
     if (again) return bookAgain(SHIPMENTS.find(s => s.id === again.dataset.again));
@@ -865,14 +876,9 @@
     if (rate) {
       const box = rate.closest('.rate'), id = rate.dataset.rate, stars = Number(box.dataset.stars || 0);
       if (!stars) return toast('Choose 1 to 5 stars first');
-      const rating = { stars, comment: box.querySelector('textarea').value.trim() };
-      if (loadBookings().some(b => b.id === id)) {
-        updateBooking(id, b => ({ ...b, rating, history: [...(b.history || []), { at: Date.now(), text: `Rated ${stars} stars` }] }));
-      } else {
-        writeJSON('tac_ratings', { ...readJSON('tac_ratings', {}), [id]: rating });
-        refreshAll();
-      }
-      toast('Thanks for rating!');
+      rate.disabled = true;
+      if (await changeBooking({ id, action: 'rate', stars, comment: box.querySelector('textarea').value.trim() })) toast('Thanks for rating!');
+      else rate.disabled = false;
     }
   });
 
@@ -964,7 +970,7 @@
     f.querySelector('.berr').textContent = msg;
   };
 
-  $('book-form').addEventListener('submit', e => {
+  $('book-form').addEventListener('submit', async e => {
     e.preventDefault();
     const pickup = $('b-pickup').value.trim(), drop = $('b-drop').value.trim(), w = kg();
     const v = VEHICLES.find(x => x.id === bk.vehicle);
@@ -979,22 +985,26 @@
     const btn = $('b-submit');
     btn.disabled = true;
     btn.innerHTML = '<span class="spinner" aria-label="Booking"></span>';
-    setTimeout(() => {
-      btn.disabled = false;
-      btn.textContent = 'Book vehicle';
-      const helper = $('b-helper').checked;
-      const s = {
-        id: 'TAC-B' + Math.floor(10000 + Math.random() * 90000),
-        sender: `${v.name} booking`, from: pickup, to: drop, mode: 'Road', status: 'booked',
-        step: -1, progress: 0, eta: `${bk.day}, ${bk.slot}`, contents: `${bk.goods} · ${fmtKg(w)}`,
-        // Extra details the admin panel (admin.html) uses.
-        client: profile.name || 'Client', vehicleId: v.id, goods: bk.goods, weightKg: w,
-        payment: bk.pay, helper, createdAt: Date.now(),
-        instructions: localStorage.getItem('tac_instructions') || undefined,
-        history: [{ at: Date.now(), text: 'Booked by client' }],
-      };
-      writeJSON('tac_bookings', [s, ...loadBookings()]);
-      refreshAll();
+    const helper = $('b-helper').checked;
+    const r = await api('/api/bookings', {
+      method: 'POST',
+      body: { pickup, drop, weightKg: w, goods: bk.goods, vehicleId: v.id, dayOffset: DAYS.indexOf(bk.day), slot: bk.slot, payment: bk.pay, helper },
+    });
+    btn.disabled = false;
+    btn.textContent = 'Book vehicle';
+    if (!r.ok) {
+      // The server checks too; show its messages on the form.
+      const f = r.data.fields || {};
+      ['pickup', 'drop', 'weight'].forEach(k => f[k] && bErr(k, f[k]));
+      if (f.goods) $('b-goods-err').textContent = f.goods;
+      if (f.vehicle) $('b-vehicle-err').textContent = f.vehicle;
+      if (f.when) toast(f.when);
+      return;
+    }
+    {
+      const s = r.data.booking;
+      setShipments([s, ...SHIPMENTS]);
+      renderAll();
 
       const rows = [
         ['Booking ID', s.id], ['Vehicle', v.name], ['Pickup', s.from], ['Drop', s.to], ['When', s.eta],
@@ -1014,7 +1024,7 @@
       $('book-done').hidden = false;
       $('views').scrollTop = 0;
       $('book-again').onclick = resetBooking;
-    }, 1000);
+    }
   });
 
   // ---------- profile ----------
@@ -1036,7 +1046,7 @@
     renderUser();
     const list = loadAddresses(), def = list.find(a => a.isDefault);
     $('p-addr-sum').textContent = def ? `${def.label}${list.length > 1 ? ` + ${list.length - 1}` : ''}` : 'Add one';
-    $('p-instr-sum').textContent = localStorage.getItem('tac_instructions') ? 'Set' : 'None';
+    $('p-instr-sum').textContent = ME.instructions ? 'Set' : 'None';
   };
 
   // Edit profile
@@ -1044,7 +1054,14 @@
     $('e-name').value = profile.name; $('e-phone').value = profile.phone; $('e-email').value = profile.email;
     ['name', 'phone', 'email'].forEach(k => fieldErr('data-e', k, ''));
   };
-  $('edit-form').addEventListener('submit', e => {
+  // Saves part of the client's details on the server and keeps ME in step.
+  async function saveMe(body) {
+    const r = await api('/api/me', { method: 'PATCH', body });
+    if (r.ok) { ME = r.data; profile = ME.profile; }
+    return r;
+  }
+
+  $('edit-form').addEventListener('submit', async e => {
     e.preventDefault();
     const n = $('e-name').value.trim(), p = $('e-phone').value.trim(), m = $('e-email').value.trim();
     const errs = {
@@ -1054,24 +1071,19 @@
     };
     Object.entries(errs).forEach(([k, v]) => fieldErr('data-e', k, v));
     if (Object.values(errs).some(Boolean)) return;
-    profile = { ...profile, name: n, phone: p, email: m };
-    writeJSON('tac_profile', profile);
+    const r = await saveMe({ profile: { name: n, phone: p, email: m } });
+    if (!r.ok) return Object.entries(r.data.fields || {}).forEach(([k, v]) => fieldErr('data-e', k, v));
     renderUser();
     toast('Profile saved');
     up('profile');
   });
 
-  // Saved addresses
-  const SAMPLE_ADDRESSES = [
-    { id: 'a1', label: 'Shop', line: '12, Textile Market, Ring Road, Surat', isDefault: true },
-    { id: 'a2', label: 'Warehouse', line: 'Plot 45, Sachin GIDC, Surat', isDefault: false },
-  ];
-  function loadAddresses() { return readJSON('tac_addresses', SAMPLE_ADDRESSES); }
-  function saveAddresses(list) {
-    // Always keep exactly one default.
-    if (list.length && !list.some(a => a.isDefault)) list = list.map((a, i) => ({ ...a, isDefault: i === 0 }));
-    writeJSON('tac_addresses', list);
+  // Saved addresses (the server keeps exactly one default).
+  function loadAddresses() { return ME.addresses; }
+  async function saveAddresses(list) {
+    const r = await saveMe({ addresses: list });
     renderAddrChips();
+    return r.ok;
   }
   let editingAddr = null;
   ON_ENTER['profile-addresses'] = () => {
@@ -1084,10 +1096,10 @@
         <span class="chev">›</span>
       </div>`).join('') : '<p class="empty">No saved addresses yet.</p>';
   };
-  $('addr-list').addEventListener('click', e => {
+  $('addr-list').addEventListener('click', async e => {
     const d = e.target.closest('[data-default]');
     if (d) {
-      saveAddresses(loadAddresses().map(a => ({ ...a, isDefault: a.id === d.dataset.default })));
+      await saveAddresses(loadAddresses().map(a => ({ ...a, isDefault: a.id === d.dataset.default })));
       return ON_ENTER['profile-addresses']();
     }
     const card = e.target.closest('[data-addr]');
@@ -1108,22 +1120,22 @@
     $('addr-delete').hidden = !a;
     fieldErr('data-a', 'line', '');
   };
-  $('addr-form').addEventListener('submit', e => {
+  $('addr-form').addEventListener('submit', async e => {
     e.preventDefault();
     const line = $('addr-line').value.trim();
     if (line.length < 8) return fieldErr('data-a', 'line', 'Enter the full address, with area and city');
     const isDefault = $('addr-default').checked;
-    const item = { id: editingAddr?.id || 'a' + Date.now(), label: addrLabel, line, isDefault };
+    const item = { id: editingAddr?.id || 'a' + Date.now().toString(36), label: addrLabel, line, isDefault };
     let list = loadAddresses();
     list = list.some(a => a.id === item.id) ? list.map(a => (a.id === item.id ? item : a)) : [...list, item];
     if (isDefault) list = list.map(a => ({ ...a, isDefault: a.id === item.id }));
-    saveAddresses(list);
+    if (!(await saveAddresses(list))) return;
     toast('Address saved');
     up('profile-addresses');
   });
-  $('addr-delete').addEventListener('click', () => {
+  $('addr-delete').addEventListener('click', async () => {
     if (!editingAddr || !confirm('Delete this address?')) return;
-    saveAddresses(loadAddresses().filter(a => a.id !== editingAddr.id));
+    if (!(await saveAddresses(loadAddresses().filter(a => a.id !== editingAddr.id)))) return;
     toast('Address deleted');
     up('profile-addresses');
   });
@@ -1140,10 +1152,10 @@
     instrCount();
   });
   $('instr-text').addEventListener('input', instrCount);
-  ON_ENTER['profile-instructions'] = () => { $('instr-text').value = localStorage.getItem('tac_instructions') || ''; instrCount(); };
-  $('instr-save').addEventListener('click', () => {
+  ON_ENTER['profile-instructions'] = () => { $('instr-text').value = ME.instructions || ''; instrCount(); };
+  $('instr-save').addEventListener('click', async () => {
     const t = $('instr-text').value.trim();
-    t ? localStorage.setItem('tac_instructions', t) : localStorage.removeItem('tac_instructions');
+    if (!(await saveMe({ instructions: t })).ok) return;
     toast(t ? 'Instructions saved' : 'Instructions cleared');
     up('profile');
   });
@@ -1160,8 +1172,9 @@
   $('faq').innerHTML = FAQ.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('');
   const TOPICS = ['Booking', 'Payment', 'Delivery issue', 'Other'];
   let helpTopic = 'Booking', helpShip = 'None';
+  let TICKETS = [];
   function renderTickets() {
-    const t = readJSON('tac_tickets', []);
+    const t = TICKETS;
     $('tickets').innerHTML = t.length ? `<p class="group">Your requests</p><div class="box">${t.map(x => `
       <div class="ticket"><strong>#${esc(x.id)} · ${esc(x.topic)}${x.shipmentId ? ' · ' + esc(x.shipmentId) : ''}</strong>
         <p>${esc(x.message)}</p><small>Open · we'll reply soon</small></div>`).join('')}</div>` : '';
@@ -1170,37 +1183,54 @@
     choicePills($('help-topics'), TOPICS, helpTopic, v => (helpTopic = v));
     choicePills($('help-ships'), ['None', ...SHIPMENTS.slice(0, 5).map(s => s.id)], helpShip, v => (helpShip = v));
     renderTickets();
+    api('/api/tickets').then(r => { if (r.ok) { TICKETS = r.data.tickets; renderTickets(); } });
   };
-  $('help-form').addEventListener('submit', e => {
+  $('help-form').addEventListener('submit', async e => {
     e.preventDefault();
     const msg = $('help-msg').value.trim();
     if (msg.length < 10) return fieldErr('data-h', 'msg', 'Tell us a little more (at least 10 characters)');
     fieldErr('data-h', 'msg', '');
-    const ticket = { id: 'S' + Math.floor(1000 + Math.random() * 9000), topic: helpTopic, shipmentId: helpShip === 'None' ? '' : helpShip, message: msg, at: Date.now() };
-    writeJSON('tac_tickets', [ticket, ...readJSON('tac_tickets', [])]);
+    const r = await api('/api/tickets', { method: 'POST', body: { topic: helpTopic, shipmentId: helpShip === 'None' ? '' : helpShip, message: msg } });
+    if (!r.ok) return r.data.fields?.msg && fieldErr('data-h', 'msg', r.data.fields.msg);
+    const ticket = r.data.ticket;
+    TICKETS = [ticket, ...TICKETS];
     $('help-msg').value = '';
     $('help-sent').textContent = `Thanks! Request #${ticket.id} received. We usually reply within a few hours.`;
     $('help-sent').hidden = false;
     renderTickets();
   });
 
-  $('logout').addEventListener('click', () => {
+  $('logout').addEventListener('click', async () => {
     if (!confirm('Log out?')) return;
-    localStorage.removeItem('tac_user');
-    localStorage.removeItem('tac_profile');
+    await fetch('/api/auth', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: '{"action":"logout"}' }).catch(() => {});
     location.replace('index.html');
   });
 
   // ---------- start ----------
-  resetBooking();
-  // Open the page in the URL (e.g. dashboard.html#track or #profile-help), else Home.
-  show(location.hash.slice(1) || 'home');
+  // Load the signed-in client's details and bookings, then show the page.
+  (async () => {
+    const [me, bookings] = await Promise.all([api('/api/me'), api('/api/bookings')]);
+    if (!me.ok || !bookings.ok) {
+      if (me.status !== 401 && bookings.status !== 401) $('views').insertAdjacentHTML('afterbegin',
+        `<p class="notice" role="alert" style="margin:16px">Couldn't load your account. <a href="" style="color:#FF7A2F">Reload</a></p>`);
+      return;
+    }
+    ME = me.data;
+    profile = ME.profile;
+    readAt = ME.notifReadAt;
+    setShipments(bookings.data.bookings);
+    renderUser();
+    resetBooking();
+    renderAll();
+    // Open the page in the URL (e.g. dashboard.html#track or #profile-help), else Home.
+    show(location.hash.slice(1) || 'home');
+    document.body.classList.add('ready');
+  })();
 
-  // Live updates: when the admin panel (another tab of this browser) assigns a
-  // driver or changes a status, refresh what the client sees.
-  window.addEventListener('storage', e => {
-    if (e.key === 'tac_bookings') refreshAll();
-  });
+  // Live updates: check for changes made by TAC (driver assigned, trip moved on)
+  // every 20 seconds while the page is visible, and when it becomes visible again.
+  setInterval(() => { if (!document.hidden && document.body.classList.contains('ready')) refreshAll(); }, 20000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && document.body.classList.contains('ready')) refreshAll(); });
 </script>
 </body>
 </html>

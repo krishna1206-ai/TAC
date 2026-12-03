@@ -95,3 +95,27 @@ To learn more about React Native, take a look at the following resources:
 - [Learn the Basics](https://reactnative.dev/docs/getting-started) - a **guided tour** of the React Native **basics**.
 - [Blog](https://reactnative.dev/blog) - read the latest official React Native **Blog** posts.
 - [`@facebook/react-native`](https://github.com/facebook/react-native) - the Open Source; GitHub **repository** for React Native.
+
+# Website backend and database
+
+The website (`web/`) talks to the API in `api/`, which Vercel runs as serverless functions.
+
+| Route | What it does |
+| --- | --- |
+| `POST /api/auth` | Client sign up, log in, log out |
+| `GET/PATCH /api/me` | Profile, delivery instructions, saved addresses |
+| `GET/POST/PATCH /api/bookings` | The client's bookings: book, cancel, rate |
+| `GET/POST /api/tickets` | Support requests |
+| `/api/admin/login`, `me`, `logout` | Admin sign-in |
+| `GET/PATCH /api/admin/bookings` | All bookings: assign a driver, next status, cancel |
+| `GET/POST/PATCH/DELETE /api/admin/drivers` | Add, edit and remove drivers |
+
+**Database.** On Vercel, the data is stored in Neon Postgres. In the Vercel project, open
+**Storage → Create Database → Neon**, connect it to the project, and redeploy. That adds
+`DATABASE_URL`. The tables are created automatically on first use. No npm packages are needed.
+
+**Other settings** (Vercel → Settings → Environment Variables): `ADMIN_EMAIL`,
+`ADMIN_PASSWORD_HASH` and `SESSION_SECRET`. To set them, run `node scripts/setup-admin-on-vercel.js`.
+
+**Locally**, without `DATABASE_URL`, the API uses Node's built-in SQLite in `.data/tac.db`
+(git-ignored). `npm test` runs the API tests on an in-memory database.

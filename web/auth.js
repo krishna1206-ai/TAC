@@ -1,4 +1,4 @@
-// Shared helpers for the sign-up and log-in pages (no backend yet: submits are simulated).
+// Shared helpers for the sign-up and log-in pages. Accounts live on the server (/api/auth).
 const isEmail = v => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
 const isPhone = v => /^\+?[\d\s-]{10,15}$/.test(v.trim());
 
@@ -27,13 +27,28 @@ document.querySelectorAll('.toggle').forEach(btn => {
   });
 });
 
-// Simulated request with a spinner on the submit button.
-function fakeSubmit(button, label, done) {
+// Sends { action, ...data } to /api/auth with a spinner on the button.
+// Shows field errors (422/409) and messages; calls done() when signed in.
+const SERVER_DOWN = "Can't reach the server. Check your connection and try again.";
+async function submitAuth(button, label, body, done) {
   button.disabled = true;
   button.innerHTML = '<span class="spinner" aria-label="Loading"></span>';
-  setTimeout(() => {
+  try {
+    const res = await fetch('/api/auth', {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    });
+    let data = {};
+    try { data = await res.json(); } catch {}
+    if (res.ok) return done(data);
+    if (data.fields) Object.entries(data.fields).forEach(([k, v]) => setError(k, v));
+    if (res.status === 401) showNotice('Email/phone or password is incorrect.');
+    else if (res.status === 503) showNotice("Accounts aren't set up on the server yet. Please try again later.");
+    else if (!data.fields) showNotice('Something went wrong. Please try again.');
+  } catch {
+    showNotice(SERVER_DOWN);
+  } finally {
     button.disabled = false;
     button.textContent = label;
-    done();
-  }, 900);
+  }
 }

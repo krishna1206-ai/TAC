@@ -241,7 +241,7 @@
   </aside>
 
   <main>
-    <div class="top"><h1 id="page-title">Overview</h1><span class="demo">Demo data · saved in this browser</span></div>
+    <div class="top"><h1 id="page-title">Overview</h1><span class="demo" id="synced">Live · updates every 15 s</span></div>
 
     <section data-page="overview">
       <div class="kpis" id="kpis"></div>
@@ -282,10 +282,9 @@
 
 <script>
 /* =====================================================================
-   Data. There is no backend yet: everything lives in this browser's
-   localStorage, shared with the client site (dashboard.html):
-     tac_bookings      bookings clients made on this browser (shared)
-     tac_admin_sample  sample bookings from other clients (admin only)
+   Data comes from the server (/api/admin/bookings, /api/admin/drivers),
+   which stores it in the database. Every change is checked and saved there,
+   and the panel checks for new bookings every 15 seconds.
    ===================================================================== */
 const VEHICLES = {
   mini: { name: 'Mini truck', base: 350, perKm: 18 },
@@ -294,84 +293,29 @@ const VEHICLES = {
   truck19: { name: '19 ft truck', base: 2000, perKm: 52 },
   container32: { name: '32 ft container', base: 3500, perKm: 75 },
 };
-const vehicleIdByName = Object.fromEntries(Object.entries(VEHICLES).map(([id, v]) => [v.name, id]));
 
-// Drivers are managed on the Drivers page and kept in localStorage (tac_drivers).
-// Starts with these sample (fictional) drivers. Removed drivers stay in the list
-// with removed: true, so past bookings can still show who drove them.
-const SAMPLE_DRIVERS = [
-  { id: 'd1', name: 'Ramesh Patel', vehicle: 'mini', plate: 'GJ 05 AB 1234', phone: '+91 90000 00001', trips: 412 },
-  { id: 'd2', name: 'Vijay Rathod', vehicle: 'mini', plate: 'GJ 05 LM 4321', phone: '+91 90000 00002', trips: 268 },
-  { id: 'd3', name: 'Suresh Yadav', vehicle: 'pickup', plate: 'GJ 05 CD 5678', phone: '+91 90000 00003', trips: 331 },
-  { id: 'd4', name: 'Imran Shaikh', vehicle: 'truck14', plate: 'GJ 05 EF 2468', phone: '+91 90000 00004', trips: 190 },
-  { id: 'd5', name: 'Harpreet Singh', vehicle: 'truck19', plate: 'GJ 16 GH 1357', phone: '+91 90000 00005', trips: 145 },
-  { id: 'd6', name: 'Manoj Kumar', vehicle: 'container32', plate: 'GJ 06 JK 9090', phone: '+91 90000 00006', trips: 98 },
-];
-function loadDrivers() {
-  try {
-    const list = JSON.parse(localStorage.getItem('tac_drivers'));
-    if (Array.isArray(list)) return list;
-  } catch {}
-  return SAMPLE_DRIVERS.map(d => ({ ...d }));
-}
-let DRIVERS = loadDrivers();
-const saveDrivers = () => localStorage.setItem('tac_drivers', JSON.stringify(DRIVERS));
+// Drivers (removed ones are kept with removed: true, so past bookings still show who drove them).
+let DRIVERS = [];
 const driverById = id => DRIVERS.find(d => d.id === id);
 const activeDrivers = () => DRIVERS.filter(d => !d.removed);
 const driverInitials = name => name.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('');
 
-const now = Date.now(), H = 3600e3;
-const SAMPLE_BOOKINGS = [
-  { id: 'TAC-B30211', client: 'Sharma Traders', from: 'Udhna, Surat', to: 'Vapi', vehicleId: 'truck19', goods: 'Textiles', weightKg: 6000,
-    eta: 'Today, 11 AM – 2 PM', payment: 'UPI', helper: true, status: 'booked', step: -1, createdAt: now - 0.6 * H },
-  { id: 'TAC-B30198', client: 'Anita Desai', from: 'Adajan, Surat', to: 'Navsari', vehicleId: 'mini', goods: 'Furniture', weightKg: 400,
-    eta: 'Today, 2 – 5 PM', payment: 'Cash', helper: true, status: 'booked', step: -1, driverId: 'd2', createdAt: now - 2 * H },
-  { id: 'TAC-B30175', client: 'Gupta Electronics', from: 'Varachha, Surat', to: 'Bharuch', vehicleId: 'pickup', goods: 'Electronics', weightKg: 900,
-    eta: 'Today, 8 – 11 AM', payment: 'Card', helper: false, status: 'transit', step: 1, driverId: 'd3', createdAt: now - 5 * H },
-  { id: 'TAC-B30142', client: 'Om Foods', from: 'Sachin GIDC, Surat', to: 'Ahmedabad', vehicleId: 'truck14', goods: 'Food items', weightKg: 3000,
-    eta: 'Today, 8 – 11 AM', payment: 'UPI', helper: false, status: 'out', step: 2, driverId: 'd4', createdAt: now - 9 * H },
-  { id: 'TAC-B30120', client: 'Kapadia Machinery', from: 'Hazira, Surat', to: 'Mumbai', vehicleId: 'container32', goods: 'Machinery', weightKg: 12000,
-    eta: 'Delivered yesterday', payment: 'UPI', helper: false, status: 'delivered', step: 3, driverId: 'd6', createdAt: now - 30 * H },
-];
+let BOOKINGS = []; // newest first
+const now = Date.now();
+const withLabels = b => ({ ...b, weightLabel: fmtKg(b.weightKg) });
+const setBookings = list => (BOOKINGS = list.map(withLabels));
+const putBooking = b => setBookings(BOOKINGS.map(x => (x.id === b.id ? b : x)));
 
-const read = (k, fallback) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? fallback; } catch { return fallback; } };
-const write = (k, v) => localStorage.setItem(k, JSON.stringify(v));
-
-// Admin's view of a booking. Client bookings are stored in the client's
-// shipment shape, so normalise a few fields here.
-function normalise(b, mine) {
-  const vehicleId = b.vehicleId || vehicleIdByName[(b.sender || '').replace(/ booking$/, '')] || 'mini';
-  return {
-    ...b,
-    mine,
-    vehicleId,
-    client: b.client || 'Client (this browser)',
-    goods: b.goods || (b.contents || '').split(' · ')[0],
-    weightLabel: b.weightKg ? fmtKg(b.weightKg) : (b.contents || '').split(' · ')[1] || '',
-    history: b.history || [{ at: b.createdAt || now, text: 'Booked by client' }],
-  };
-}
-function loadAll() {
-  if (!localStorage.getItem('tac_admin_sample')) write('tac_admin_sample', SAMPLE_BOOKINGS);
-  const mine = read('tac_bookings', []).map(b => normalise(b, true));
-  const sample = read('tac_admin_sample', []).map(b => normalise(b, false));
-  return [...mine, ...sample].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-}
-let BOOKINGS = loadAll();
-
-// Save one booking back to whichever store it came from.
-function save(b) {
-  const key = b.mine ? 'tac_bookings' : 'tac_admin_sample';
-  const list = read(key, []);
-  const i = list.findIndex(x => x.id === b.id);
-  const { mine, weightLabel, ...stored } = b;
-  // Keep the client's display fields in sync so their Track screen updates.
-  const d = driverById(b.driverId);
-  stored.driver = d ? { name: d.name, plate: d.plate, phone: d.phone } : undefined;
-  stored.progress = { '-1': 0, 0: 0.1, 1: 0.5, 2: 0.85, 3: 1 }[b.step] ?? 0;
-  if (i >= 0) list[i] = stored; else list.unshift(stored);
-  write(key, list);
-  BOOKINGS = loadAll();
+// Load bookings and drivers. Returns ids of bookings that weren't there before.
+async function loadData() {
+  const [b, d] = await Promise.all([api('/api/admin/bookings'), api('/api/admin/drivers')]);
+  if (b.status === 401 || d.status === 401) { showLogin('Your session has ended. Please sign in again.'); return null; }
+  if (!b.ok || !d.ok) { toast((b.ok ? d : b).data.message || "Couldn't load the latest data."); return null; }
+  const before = new Set(BOOKINGS.map(x => x.id));
+  const hadAny = BOOKINGS.length > 0;
+  setBookings(b.data.bookings);
+  DRIVERS = d.data.drivers;
+  return hadAny ? BOOKINGS.filter(x => !before.has(x.id)) : [];
 }
 
 /* ---------------- status model ---------------- */
@@ -421,7 +365,8 @@ function toast(msg) {
 /* ---------------- login (checked by the server: /api/admin/*) ---------------- */
 // The session lives in an HttpOnly cookie set by the server; this page never sees it.
 async function api(path, options = {}) {
-  const res = await fetch(path, { credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, ...options });
+  const body = options.body === undefined || typeof options.body === 'string' ? options.body : JSON.stringify(options.body);
+  const res = await fetch(path, { credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, ...options, body });
   let data = {};
   try { data = await res.json(); } catch {}
   return { ok: res.ok, status: res.status, data };
@@ -436,13 +381,14 @@ const LOGIN_ERRORS = {
 const notSetUpMessage = data =>
   LOGIN_ERRORS[503] + (data && data.problems && data.problems.length ? '\n\nTo fix:\n• ' + data.problems.join('\n• ') : '');
 
-function showApp(email) {
+async function showApp(email) {
   $('login').hidden = true;
   $('app').hidden = false;
   const name = email.split('@')[0].split(/[._-]+/).filter(Boolean).map(w => w[0].toUpperCase() + w.slice(1)).join(' ') || 'Admin';
   $('me-name').textContent = name;
   $('me-avatar').textContent = name[0].toUpperCase();
   renderAll();
+  if (await loadData()) renderAll();
 }
 function showLogin(message = '') {
   closeDrawer();
@@ -524,7 +470,7 @@ function renderOverview() {
   $('attn-count').innerHTML = newOnes.length ? `<span class="pill" style="color:var(--orange);border-color:rgba(255,122,47,.4)">${newOnes.length}</span>` : '';
   $('attn').innerHTML = newOnes.length ? newOnes.map(b => `
     <div class="attn">
-      <div class="info"><strong>${esc(b.id)} · ${esc(b.client)}${b.mine ? '<span class="you">this browser</span>' : ''}</strong>
+      <div class="info"><strong>${esc(b.id)} · ${esc(b.client)}</strong>
         <span>${esc(b.from)} → ${esc(b.to)} · ${esc(VEHICLES[b.vehicleId]?.name)} · ${esc(b.eta)}</span></div>
       <button class="btn primary" data-open="${esc(b.id)}">Assign</button>
     </div>`).join('') : '<p class="empty">All bookings have a driver. 🎉</p>';
@@ -557,7 +503,7 @@ function renderBookings(flashId) {
     const d = driverById(b.driverId);
     return `<tr data-open="${esc(b.id)}" class="${b.id === flashId ? 'flash' : ''}">
       <td class="col-id"><strong>${esc(b.id)}</strong><span class="sm">${timeAgo(b.createdAt || now)}</span></td>
-      <td><strong>${esc(b.client)}${b.mine ? '<span class="you">this browser</span>' : ''}</strong><span class="sm">${esc(b.goods)} · ${esc(b.weightLabel)}</span></td>
+      <td><strong>${esc(b.client)}</strong><span class="sm">${esc(b.goods)} · ${esc(b.weightLabel)}</span></td>
       <td class="route"><span>${esc(b.from)}</span><span class="sm">→ ${esc(b.to)}</span></td>
       <td class="col-vehicle">${esc(VEHICLES[b.vehicleId]?.name)}</td>
       <td>${esc(b.eta)}</td>
@@ -605,15 +551,16 @@ $('drivers').addEventListener('click', e => {
   if (rm) removeDriver(rm.dataset.drvRemove);
 });
 
-function removeDriver(id) {
+async function removeDriver(id) {
   const d = driverById(id);
   if (!d) return;
   const trip = currentTrip(d);
   if (trip) return toast(`${d.name} is on ${trip.id}. Assign another driver or finish the trip first.`);
   if (!confirm(`Remove ${d.name} (${d.plate})? They won't be offered for new bookings. Past bookings keep their name.`)) return;
-  d.removed = true;
-  d.removedAt = Date.now();
-  saveDrivers();
+  const r = await api('/api/admin/drivers?id=' + encodeURIComponent(id), { method: 'DELETE' });
+  if (r.status === 401) return showLogin('Your session has ended. Please sign in again.');
+  if (!r.ok) { toast(r.data.message || "Couldn't remove the driver."); if (await loadData()) renderAll(); return; }
+  DRIVERS = r.data.drivers;
   renderAll();
   toast(`${d.name} removed`);
 }
@@ -650,7 +597,7 @@ function openDriverForm(id) {
       </form>
     </div>`;
 
-  $('driver-form').addEventListener('submit', e => {
+  $('driver-form').addEventListener('submit', async e => {
     e.preventDefault();
     const name = $('df-name').value.trim().replace(/\s+/g, ' ');
     const phone = $('df-phone').value.trim();
@@ -664,24 +611,25 @@ function openDriverForm(id) {
       plate: !/^(?=.*[A-Z])(?=.*\d)[A-Z0-9 ]{6,13}$/.test(plate) ? 'Enter a valid vehicle number, e.g. GJ 05 AB 1234'
         : taken ? `${taken.name} already has this vehicle number` : '',
     };
-    document.querySelectorAll('#driver-form [data-err]').forEach(p => {
-      p.textContent = errors[p.dataset.err] || '';
-      p.closest('.dfield').classList.toggle('invalid', !!errors[p.dataset.err]);
+    const showErrors = errs => document.querySelectorAll('#driver-form [data-err]').forEach(p => {
+      p.textContent = errs[p.dataset.err] || '';
+      p.closest('.dfield').classList.toggle('invalid', !!errs[p.dataset.err]);
     });
+    showErrors(errors);
     if (Object.values(errors).some(Boolean)) return;
 
-    if (d) {
-      Object.assign(d, { name, phone, vehicle, plate });
-      saveDrivers();
-      // Keep the driver details the client sees on active trips up to date.
-      BOOKINGS.filter(b => b.driverId === d.id && isActive(b)).forEach(b => save(b));
-      toast(`${name} updated`);
-    } else {
-      DRIVERS.push({ id: 'd' + Date.now().toString(36), name, phone, vehicle, plate, trips: 0, addedAt: Date.now() });
-      saveDrivers();
-      toast(`${name} added`);
-    }
+    // Saved on the server, which checks the same rules. Clients see a driver's
+    // new details on their active trips straight away.
+    const btn = e.target.querySelector('[type=submit]');
+    btn.disabled = true;
+    const r = await api('/api/admin/drivers', { method: d ? 'PATCH' : 'POST', body: { id: d?.id, name, phone, vehicle, plate } });
+    btn.disabled = false;
+    if (r.status === 401) return showLogin('Your session has ended. Please sign in again.');
+    if (!r.ok) return r.data.fields ? showErrors(r.data.fields) : toast(r.data.message || "Couldn't save the driver.");
+    DRIVERS = r.data.drivers;
+    toast(`${name} ${d ? 'updated' : 'added'}`);
     closeDrawer();
+    if (d) await loadData(); // bookings show the new details
     renderAll();
   });
   $('df-name').focus();
@@ -748,22 +696,31 @@ function openDrawer(id) {
       <ul class="history">${[...b.history].reverse().map(h => `<li><div>${esc(h.text)}<time>${clock(h.at)}</time></div></li>`).join('')}</ul>
     </div>`;
 
-  const update = (changes, text) => {
-    const cur = BOOKINGS.find(x => x.id === id);
-    save({ ...cur, ...changes, history: [...cur.history, { at: Date.now(), text }] });
+  // Changes are made by the server, which only applies them if the booking
+  // hasn't changed meanwhile (e.g. the client just cancelled it).
+  const update = async (body, done) => {
+    document.querySelectorAll('.drawer .actions button, .drawer .assign button').forEach(x => (x.disabled = true));
+    const r = await api('/api/admin/bookings', { method: 'PATCH', body: { id, ...body } });
+    if (r.status === 401) return showLogin('Your session has ended. Please sign in again.');
+    if (r.ok) {
+      putBooking(withLabels(r.data.booking));
+      toast(`${id}: ${done}`);
+    } else {
+      toast(r.data.message || "Couldn't update the booking.");
+      await loadData();
+    }
     renderAll(id);
-    openDrawer(id);
-    toast(`${id}: ${text}`);
+    if (openId === id) openDrawer(id);
   };
   $('dr-assign')?.addEventListener('click', () => {
     const dr = driverById($('dr-select').value);
     if (!dr) return toast('Choose a driver first');
     if (dr.id === b.driverId) return;
-    update({ driverId: dr.id }, `Driver assigned: ${dr.name} (${dr.plate})`);
+    update({ action: 'assign', driverId: dr.id }, `Driver assigned: ${dr.name} (${dr.plate})`);
   });
-  $('dr-next')?.addEventListener('click', () => update(next.apply(b), next.text));
+  $('dr-next')?.addEventListener('click', () => update({ action: 'advance' }, next.text));
   $('dr-cancel')?.addEventListener('click', () => {
-    if (confirm(`Cancel ${id}? The client will see it as cancelled.`)) update({ status: 'cancelled', driverId: undefined }, 'Cancelled by admin');
+    if (confirm(`Cancel ${id}? The client will see it as cancelled.`)) update({ action: 'cancel' }, 'Cancelled by admin');
   });
   document.querySelector('.drawer .x').focus();
 }
@@ -778,22 +735,27 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('drawer-
 /* ---------------- render + live sync ---------------- */
 function renderAll(flashId) { renderOverview(); renderBookings(flashId); renderDrivers(); }
 
-// A client booking made in another tab of this browser shows up here live.
-window.addEventListener('storage', e => {
-  if (e.key === 'tac_drivers') {
-    DRIVERS = loadDrivers();
-    if (!$('app').hidden) renderAll();
-    return;
+// Live: check the server for new bookings and changes (e.g. a client cancelled)
+// every 15 seconds while the panel is open and visible.
+let polling = false;
+async function poll() {
+  if (polling || $('app').hidden || document.hidden) return;
+  polling = true;
+  try {
+    const before = JSON.stringify([BOOKINGS, DRIVERS]);
+    const added = await loadData();
+    if (!added || JSON.stringify([BOOKINGS, DRIVERS]) === before) return;
+    // Don't redraw an open driver form (it would lose what's typed).
+    if ($('driver-form')) return renderOverview();
+    renderAll(added[0]?.id);
+    if (added.length) toast(added.length === 1 ? `New booking ${added[0].id} from ${added[0].client}` : `${added.length} new bookings`);
+    if (openId) openDrawer(openId);
+  } finally {
+    polling = false;
   }
-  if (e.key !== 'tac_bookings' && e.key !== 'tac_admin_sample') return;
-  const before = new Set(BOOKINGS.map(b => b.id));
-  BOOKINGS = loadAll();
-  const added = BOOKINGS.find(b => !before.has(b.id));
-  if ($('app').hidden) return;
-  renderAll(added?.id);
-  if (added) toast(`New booking ${added.id} from ${added.client}`);
-  if (openId) openDrawer(openId);
-});
+}
+setInterval(poll, 15000);
+document.addEventListener('visibilitychange', poll);
 
 go(location.hash.slice(1));
 checkSession();
