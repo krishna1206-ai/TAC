@@ -31,6 +31,9 @@
   .secondary { background:transparent; color:#fff; border:1px solid var(--ring); margin-top:12px; }
   .admin-link { display:block; text-align:center; margin-top:20px; padding:8px; color:var(--muted); font-size:13px; text-decoration:none; }
   .admin-link strong { color:var(--orange); font-weight:700; }
+  .legal { text-align:center; margin-top:6px; padding-bottom:8px; font-size:12px; }
+  .legal a { color:#6B7590; text-decoration:none; }
+  .legal a:hover { color:var(--orange); }
   .admin-link:hover strong, .admin-link:focus-visible strong { text-decoration:underline; }
 
   /* ---------- animation ---------- */
@@ -126,6 +129,7 @@
     <button class="primary cta" onclick="location.href='signup.html'">Get started <span class="arrow" aria-hidden="true">→</span></button>
     <button class="secondary reveal" style="--i:4" onclick="location.href='login.html'">Log in</button>
     <a class="admin-link reveal" style="--i:5" href="admin.html">TAC staff? <strong>Admin login →</strong></a>
+    <p class="legal reveal" style="--i:6"><a href="terms.html">Terms &amp; Conditions</a> · <a href="terms.html#privacy">Privacy Policy</a></p>
   </div>
 </div>
 <script>

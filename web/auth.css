@@ -73,5 +73,9 @@ label, .section-label { color:var(--muted); font-size:13px; font-weight:600; }
 .divider::before, .divider::after { content:""; flex:1; height:1px; background:var(--ring); }
 .footer { text-align:center; color:var(--muted); font-size:14px; margin-top:24px; }
 .footer .link { font-size:14px; }
+.check .link { font-size:inherit; }
+.legal { text-align:center; margin-top:14px; font-size:12px; color:var(--subtle); }
+.legal a { color:var(--subtle); text-decoration:none; }
+.legal a:hover { color:var(--orange); }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation:none !important; transition:none !important; } }

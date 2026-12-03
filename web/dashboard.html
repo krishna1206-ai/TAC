@@ -192,6 +192,8 @@
   .extra strong { display:block; font-size:15px; }
   .extra span { color:var(--muted); font-size:12px; }
   .bnote { color:var(--subtle); font-size:12px; margin-top:8px; }
+  .tlink { color:var(--orange); text-decoration:none; font-weight:600; }
+  a.prow { text-decoration:none; }
   .total { display:flex; justify-content:space-between; align-items:flex-end; margin:24px 0 14px; }
   .total small { display:block; color:var(--muted); font-size:13px; }
   .total b { font-size:20px; }
@@ -392,6 +394,7 @@
 
         <div class="total"><div><small>Estimated fare</small><b id="b-total">Choose a vehicle</b></div><span>Final fare by actual km</span></div>
         <button class="bbtn" type="submit" id="b-submit">Book vehicle</button>
+        <p class="bnote" style="text-align:center">By booking you agree to the <a class="tlink" href="terms.html" target="_blank" rel="noopener">Terms</a>, including the <a class="tlink" href="terms.html#cancel" target="_blank" rel="noopener">cancellation</a> and <a class="tlink" href="terms.html#goods" target="_blank" rel="noopener">goods</a> rules.</p>
       </form>
       <div id="book-done" hidden></div>
     </section>
@@ -428,6 +431,8 @@
       <p class="group">Support</p>
       <div class="box">
         <button class="prow" data-push="profile-help">Help &amp; support <em></em></button>
+        <a class="prow" href="terms.html">Terms &amp; conditions <em></em></a>
+        <a class="prow" href="terms.html#privacy">Privacy policy <em></em></a>
         <div class="prow">App version <em class="plain">0.0.1</em></div>
       </div>
       <button class="logout" id="logout">Log out</button>
@@ -835,7 +840,7 @@
         ${s.status === 'booked' && !s.paidAt ? `<button class="bbtn secondary danger" data-cancel="${esc(s.id)}">Cancel booking</button>` : ''}
         <button class="bbtn secondary" data-again="${esc(s.id)}">Book again</button>
       </div>
-      ${s.status === 'booked' && !s.paidAt ? `<p class="tnote">Free cancellation until the vehicle picks up your goods.</p>
+      ${s.status === 'booked' && !s.paidAt ? `<p class="tnote">Free cancellation until the vehicle picks up your goods. <a class="tlink" href="terms.html#cancel" target="_blank" rel="noopener">Cancellation rules</a></p>
       <div class="cancel-box" id="cancel-box" hidden>
         <p class="cx-q">Why are you cancelling? <span>Optional</span></p>
         <div class="pills" role="radiogroup" aria-label="Reason">${CANCEL_REASONS.map(x =>
