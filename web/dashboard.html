@@ -390,7 +390,7 @@
         <div class="pills" id="b-pay" role="radiogroup" aria-label="Payment"></div>
         <p class="bnote">You pay after the trip.</p>
 
-        <div class="total"><div><small>Estimated fare</small><b id="b-total">Choose a vehicle</b></div><span>Sample rates</span></div>
+        <div class="total"><div><small>Estimated fare</small><b id="b-total">Choose a vehicle</b></div><span>Final fare by actual km</span></div>
         <button class="bbtn" type="submit" id="b-submit">Book vehicle</button>
       </form>
       <div id="book-done" hidden></div>
@@ -969,7 +969,7 @@
   });
 
   // ---------- book ----------
-  // Sample rates until real pricing exists.
+  // TAC rates (keep in step with api/_lib/catalog.js).
   const VEHICLES = [
     { id: 'mini', name: 'Mini truck', body: '7 ft · open', cap: 750, base: 350, perKm: 18 },
     { id: 'pickup', name: 'Pickup', body: '8 ft · open', cap: 1500, base: 500, perKm: 24 },
@@ -1103,7 +1103,7 @@
         <h1 class="center">Vehicle booked</h1>
         <p class="sub center">We'll assign a driver and share their details before pickup.</p>
         <dl class="sum">${rows.map(([k, val]) => `<div><dt>${k}</dt><dd>${esc(val)}</dd></div>`).join('')}</dl>
-        <p class="bnote">Final fare is based on the actual distance. Sample rates.</p>
+        <p class="bnote">Final fare is based on the actual distance.</p>
         <button class="bbtn" data-open="${esc(s.id)}" style="margin-top:14px">Track this booking</button>
         <button class="bbtn secondary" id="book-again">Book another vehicle</button>`;
       $('book-form').hidden = true;

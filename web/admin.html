@@ -648,7 +648,15 @@ function openAccount() {
       <p class="hint">Staff can handle bookings, the schedule, drivers, clients and support. They can't delete records,
         undo payments, see Reports or manage staff. Owners can do everything. Each change in a booking's history shows who made it.</p>
       ${smsSection()}
-      ${emailSection()}` : ''}
+      ${emailSection()}
+      <h3>Delete test data</h3>
+      ${ME.testDataClearedAt ? `<p class="muted">Done on ${esc(new Date(ME.testDataClearedAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }))}.</p>` : ''}
+      <p class="muted">Before real clients start: deletes <b>all bookings</b>, <b>all support requests</b> and the
+        6 sample drivers (Ramesh Patel and others). Client accounts, staff and your settings stay. This can't be undone.</p>
+      <form id="clr-form" novalidate>
+        ${dfield('clr-confirm', 'Type DELETE to confirm', '<input id="clr-confirm" autocomplete="off" maxlength="10" placeholder="DELETE">', 'confirm')}
+        <div class="actions" style="margin-top:10px"><button class="btn danger" type="submit">Delete test data</button></div>
+      </form>` : ''}
       <h3>Sign out</h3>
       <div class="actions"><button class="btn danger" type="button" id="ac-signout">Sign out</button></div>
     </div>`;
@@ -676,6 +684,21 @@ function openAccount() {
     loadStaff();
     bindSmsForm();
     bindEmailForm();
+    $('clr-form').addEventListener('submit', async e => {
+      e.preventDefault();
+      const f = e.currentTarget;
+      if ($('clr-confirm').value.trim() !== 'DELETE') return showFieldErrors(f, { confirm: 'Type DELETE to confirm' });
+      showFieldErrors(f, {});
+      busyButton(f, true);
+      const r = await adminCall('/api/admin/me', 'POST', { action: 'clearTestData', confirm: 'DELETE' });
+      busyButton(f, false);
+      if (!r.ok) return showFieldErrors(f, r.data.fields || { confirm: "Couldn't delete. Try again." });
+      ME.testDataClearedAt = r.data.clearedAt;
+      const c = r.data.cleared;
+      closeDrawer();
+      toast(`Deleted ${c.bookings} bookings, ${c.tickets} support requests and ${c.drivers} sample drivers.`);
+      loadData();
+    });
   }
   $('pw-cur').focus();
 }

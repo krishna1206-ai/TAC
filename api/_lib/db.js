@@ -267,7 +267,9 @@ async function migrate(query) {
     for (const t of TABLES) await query(`ALTER TABLE ${t} ENABLE ROW LEVEL SECURITY`);
   }
   const [{ n }] = await query('SELECT COUNT(*) AS n FROM drivers');
-  if (Number(n) === 0) {
+  // Sample drivers for a new install, unless the owner has deleted the test data.
+  const [off] = await query("SELECT key FROM settings WHERE key = 'starter_drivers_removed'");
+  if (Number(n) === 0 && !off) {
     const now = Date.now();
     for (const [id, name, phone, vehicle, plate, trips] of STARTER_DRIVERS) {
       await query(

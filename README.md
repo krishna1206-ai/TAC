@@ -179,5 +179,9 @@ daily work; deleting records, undoing payments, Reports and managing staff are f
 **Owner** (checked on the server). Booking history entries record who made each change
 (shown in the admin panel only). The API now uses 12 Vercel functions, the Hobby plan limit.
 
+**Going live:** Account → Delete test data (owners, type DELETE) removes all bookings, support
+requests and the 6 sample drivers, and resets the other drivers' trip counts. Client accounts, staff
+and settings stay. The sample drivers are not added again after that.
+
 **Locally**, without `DATABASE_URL`, the API uses Node's built-in SQLite in `.data/tac.db`
 (git-ignored). `npm test` runs the API tests on an in-memory database.

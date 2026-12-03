@@ -601,3 +601,36 @@ describe('Neon value parsing', () => {
     expect(db.parseValue(null, 20)).toBeNull();
   });
 });
+
+describe('admin: delete test data', () => {
+  test('owner deletes bookings, tickets and sample drivers; clients stay; samples do not come back', async () => {
+    const client = {};
+    await signup(client);
+    const b = (await call(routes.bookings, { method: 'POST', jar: client, body: booking() })).body.booking;
+    await call(routes.tickets, { method: 'POST', jar: client, body: { topic: 'Other', message: 'Test request please ignore', bookingId: b.id } });
+    const admin = await adminJar();
+    const real = (await call(routes.adminDrivers, { method: 'POST', jar: admin, body: { name: 'Real Driver', phone: '9825011111', vehicle: 'mini', plate: 'GJ 05 ZZ 9999' } })).body;
+    await call(routes.adminBookings, { method: 'PATCH', jar: admin, body: { id: b.id, action: 'assign', driverId: 'd1' } });
+
+    expect((await call(routes.adminMe, { method: 'POST', jar: admin, body: { action: 'clearTestData', confirm: 'yes' } })).status).toBe(422);
+    const r = await call(routes.adminMe, { method: 'POST', jar: admin, body: { action: 'clearTestData', confirm: 'DELETE' } });
+    expect(r.status).toBe(200);
+    expect(r.body.cleared).toMatchObject({ bookings: 1, drivers: 6 });
+    expect((await call(routes.adminBookings, { jar: admin })).body.bookings).toHaveLength(0);
+    expect((await call(routes.adminTickets, { jar: admin })).body.tickets).toHaveLength(0);
+    const drivers = (await call(routes.adminDrivers, { jar: admin })).body.drivers;
+    expect(drivers.map(d => d.name)).toEqual(['Real Driver']);
+    expect(real).toBeTruthy();
+    expect((await call(routes.adminClients, { jar: admin })).body.clients).toHaveLength(1);
+    expect((await call(routes.me, { jar: client })).status).toBe(200);
+    expect((await call(routes.adminMe, { jar: admin })).body.testDataClearedAt).toBeGreaterThan(0);
+  });
+
+  test('staff cannot delete test data', async () => {
+    const admin = await adminJar();
+    await call(routes.adminStaff, { method: 'POST', jar: admin, body: { name: 'Sam', email: 'sam@tac.in', password: 'staff-password-1', role: 'staff' } });
+    const staff = {};
+    await call(routes.adminLogin, { method: 'POST', jar: staff, body: { email: 'sam@tac.in', password: 'staff-password-1' } });
+    expect((await call(routes.adminMe, { method: 'POST', jar: staff, body: { action: 'clearTestData', confirm: 'DELETE' } })).status).toBe(403);
+  });
+});
