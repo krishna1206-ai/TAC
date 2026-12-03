@@ -389,6 +389,50 @@ describe('admin: accept and cancel', () => {
   });
 });
 
+describe('admin: fare and payment', () => {
+  test('set the fare from the distance, change it, mark paid and undo; client sees it', async () => {
+    const admin = await adminJar();
+    const client = {};
+    await signup(client);
+    // Mini truck (₹350 + ₹18/km) with loading help (₹300).
+    const b = (await call(routes.bookings, { method: 'POST', jar: client, body: booking({ helper: true }) })).body.booking;
+    expect(b.vehicleId).toBe('mini');
+    const patch = body => call(routes.adminBookings, { method: 'PATCH', jar: admin, body: { id: b.id, ...body } });
+
+    expect((await patch({ action: 'paid', method: 'UPI' })).status).toBe(409); // no fare yet
+    const bad = await patch({ action: 'price', distanceKm: 0 });
+    expect(bad.status).toBe(422);
+    expect(bad.body.fields.distanceKm).toBeTruthy();
+
+    let r = await patch({ action: 'price', distanceKm: 100 });
+    expect(r.body.booking).toMatchObject({ distanceKm: 100, fare: 350 + 1800 + 300 });
+    r = await patch({ action: 'price', distanceKm: 100, fare: 2200 }); // discount
+    expect(r.body.booking.fare).toBe(2200);
+
+    r = await patch({ action: 'paid', method: 'UPI' });
+    expect(r.body.booking.paidAt).toBeGreaterThan(0);
+    expect(r.body.booking.payment).toBe('UPI');
+    expect((await patch({ action: 'paid', method: 'UPI' })).status).toBe(409);
+    expect((await patch({ action: 'price', distanceKm: 120 })).status).toBe(409); // paid: fare locked
+    expect((await patch({ action: 'cancel' })).status).toBe(409); // paid: can't cancel
+    const cc = await call(routes.bookings, { method: 'PATCH', jar: client, body: { id: b.id, action: 'cancel' } });
+    expect(cc.status).toBe(409);
+
+    let mine = (await call(routes.bookings, { jar: client })).body.bookings[0];
+    expect(mine).toMatchObject({ fare: 2200, distanceKm: 100, payment: 'UPI' });
+    expect(mine.paidAt).toBeGreaterThan(0);
+    expect(mine.history.map(h => h.text).slice(-3)).toEqual(['Fare set: ₹2,450 for 100 km', 'Fare changed: ₹2,200 for 100 km', 'Payment received: ₹2,200 by UPI']);
+
+    r = await patch({ action: 'unpaid' });
+    expect(r.body.booking.paidAt).toBeUndefined();
+    expect((await patch({ action: 'unpaid' })).status).toBe(409);
+    mine = (await call(routes.bookings, { jar: client })).body.bookings[0];
+    expect(mine.paidAt).toBeUndefined();
+    expect((await patch({ action: 'cancel' })).status).toBe(200); // unpaid again: can cancel
+    expect((await patch({ action: 'price', distanceKm: 50 })).status).toBe(409); // cancelled
+  });
+});
+
 describe('admin: clients CRUD', () => {
   test('add, view, edit, reset password (signs out), delete', async () => {
     const admin = await adminJar();

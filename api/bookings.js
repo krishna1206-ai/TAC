@@ -27,11 +27,12 @@ async function change({ db, userId, body }) {
 
   if (body.action === 'cancel') {
     if (r.status !== 'booked') fail(409, 'cannot_cancel', { message: 'This booking can no longer be cancelled.' });
+    if (r.paid_at) fail(409, 'paid', { message: 'This booking is already paid. Please contact TAC to cancel it.' });
     history.push({ at: now, text: 'Cancelled by you' });
-    // Only if still "booked" (the admin may have just changed it).
+    // Only if still "booked" and unpaid (the admin may have just changed it).
     const done = await db(
       `UPDATE bookings SET status = 'cancelled', driver_id = NULL, history = $1, updated_at = $2
-       WHERE id = $3 AND user_id = $4 AND status = 'booked' RETURNING id`,
+       WHERE id = $3 AND user_id = $4 AND status = 'booked' AND paid_at IS NULL RETURNING id`,
       [JSON.stringify(history), now, id, userId],
     );
     if (!done.length) fail(409, 'cannot_cancel', { message: 'This booking can no longer be cancelled.' });

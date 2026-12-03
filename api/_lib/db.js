@@ -221,6 +221,9 @@ const ADDED_COLUMNS = [
   ['bookings', 'pickup_date', 'TEXT'], // YYYY-MM-DD (India time)
   ['bookings', 'slot', 'TEXT'],
   ['bookings', 'accepted_at', 'BIGINT'], // set when TAC accepts the booking
+  ['bookings', 'distance_km', 'INTEGER'], // actual trip distance, entered by TAC
+  ['bookings', 'fare', 'INTEGER'], // final fare in rupees
+  ['bookings', 'paid_at', 'BIGINT'], // when TAC received the payment
   ['tickets', 'reply', 'TEXT'],
   ['tickets', 'replied_at', 'BIGINT'],
 ];

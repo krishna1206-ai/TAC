@@ -133,6 +133,15 @@
   .driver-card div span { color:var(--muted); font-size:12px; display:block; }
   .actions { display:flex; gap:10px; flex-wrap:wrap; }
   .hint { color:var(--subtle); font-size:12px; margin-top:8px; }
+  .fare-row { display:flex; gap:10px; align-items:flex-end; }
+  .fare-row label { flex:1; min-width:0; display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--muted); }
+  .fare-row input, .fare-row select { height:40px; border-radius:12px; border:1px solid var(--ring); background:var(--field); color:inherit; font:inherit; padding:0 10px; outline:0; width:100%; }
+  .fare-row input:focus, .fare-row select:focus { border-color:var(--orange); }
+  .fare-row input[aria-invalid="true"] { border-color:var(--error); }
+  .paid-box { display:flex; align-items:center; gap:12px; flex-wrap:wrap; padding:12px 14px; border:1px solid color-mix(in srgb, var(--success) 40%, transparent); border-radius:14px; background:color-mix(in srgb, var(--success) 8%, transparent); }
+  .paid-box strong { color:var(--success); }
+  .paid-box .btn { margin-left:auto; }
+  .due { color:var(--amber); }
   .history { list-style:none; }
   .history li { display:flex; gap:12px; padding-bottom:14px; position:relative; }
   .history li::before { content:""; width:10px; height:10px; border-radius:50%; background:var(--orange); margin-top:4px; flex:none; }
@@ -231,6 +240,10 @@
     .drow { grid-template-columns:1fr; }
     .drow .check { margin-top:16px; }
     .assign select, .assign .btn { width:100%; height:44px; }
+    .fare-row { flex-wrap:wrap; }
+    .fare-row label { flex:1 1 40%; }
+    .fare-row input, .fare-row select { height:44px; }
+    .fare-row .btn { flex:1 1 100%; height:44px; }
     .actions .btn { flex:1 1 100%; height:44px; }
   }
 
@@ -425,6 +438,15 @@ function fmtKg(kg) { return kg >= 1000 ? kg / 1000 + ' t' : kg + ' kg'; }
 const timeAgo = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
 const clock = t => new Date(t).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 const estimate = b => (VEHICLES[b.vehicleId]?.base || 0) + (b.helper ? 300 : 0);
+/** Rate-card fare for a distance: fixed charge + per km + loading help (same as the server). */
+const fareFor = (b, km) => estimate(b) + (VEHICLES[b.vehicleId]?.perKm || 0) * km;
+/** Delivered (or paid in advance) and the money is still to come. */
+const toCollect = b => b.status === 'delivered' && !b.paidAt;
+/** Small payment line under the status: "Paid ₹2,200", "Due ₹2,200" or "Fare not set". */
+const payLine = b => b.status === 'cancelled' ? ''
+  : b.paidAt ? `<span class="sm" style="color:var(--success)">Paid ${rs(b.fare)}</span>`
+  : b.fare ? `<span class="sm due">Due ${rs(b.fare)}</span>`
+  : b.status === 'delivered' ? '<span class="sm due">Fare not set</span>' : '';
 function toast(msg) {
   const el = document.createElement('div');
   el.className = 'toast'; el.setAttribute('role', 'status'); el.textContent = msg;
@@ -527,15 +549,18 @@ window.addEventListener('hashchange', () => go(location.hash.slice(1)));
 /* ---------------- overview ---------------- */
 function renderOverview() {
   const newOnes = BOOKINGS.filter(b => stage(b) === 'new');
-  const todo = [...newOnes, ...BOOKINGS.filter(b => stage(b) === 'accepted')]; // accept, or assign a driver
+  // Accept, assign a driver, or collect the money for a delivered trip.
+  const todo = [...newOnes, ...BOOKINGS.filter(b => stage(b) === 'accepted'), ...BOOKINGS.filter(toCollect)];
+  const action = b => stage(b) === 'new' ? 'Accept or cancel' : stage(b) === 'accepted' ? 'Assign driver' : b.fare ? 'Record payment' : 'Set fare';
   const active = BOOKINGS.filter(b => isActive(b) && stage(b) !== 'new');
   const delivered = BOOKINGS.filter(b => b.status === 'delivered');
-  const revenue = BOOKINGS.filter(b => b.status !== 'cancelled').reduce((s, b) => s + estimate(b), 0);
+  const collected = BOOKINGS.filter(b => b.paidAt).reduce((s, b) => s + b.fare, 0);
+  const due = BOOKINGS.filter(b => b.fare && !b.paidAt && b.status !== 'cancelled').reduce((s, b) => s + b.fare, 0);
   $('kpis').innerHTML = [
     ['New bookings', newOnes.length, 'waiting for you to accept', 'var(--orange)'],
     ['Active trips', active.length, 'accepted or on the road', '#fff'],
     ['Delivered', delivered.length, 'completed', 'var(--success)'],
-    ['Booked value', rs(revenue), 'base fares, before distance', '#fff'],
+    ['Collected', rs(collected), due ? `${rs(due)} still to collect` : 'nothing due', 'var(--success)'],
   ].map(([l, v, s, c]) => `<div class="kpi"><span>${l}</span><strong style="color:${c}">${v}</strong><small>${s}</small></div>`).join('');
 
   $('attn-count').innerHTML = todo.length ? `<span class="pill" style="color:var(--orange);border-color:rgba(255,122,47,.4)">${todo.length}</span>` : '';
@@ -543,8 +568,8 @@ function renderOverview() {
     <div class="attn">
       <div class="info"><strong>${esc(b.id)} · ${esc(b.client)}</strong>
         <span>${esc(b.from)} → ${esc(b.to)} · ${esc(VEHICLES[b.vehicleId]?.name)} · ${esc(b.eta)}</span></div>
-      <button class="btn primary" data-open="${esc(b.id)}">${stage(b) === 'new' ? 'Accept or cancel' : 'Assign driver'}</button>
-    </div>`).join('') : '<p class="empty">Nothing waiting. Every booking is accepted and has a driver. 🎉</p>';
+      <button class="btn primary" data-open="${esc(b.id)}">${action(b)}</button>
+    </div>`).join('') : '<p class="empty">Nothing waiting. Every booking is accepted, has a driver and is paid. 🎉</p>';
 
   $('avail').innerHTML = activeDrivers().map(d => {
     const trip = BOOKINGS.find(b => b.driverId === d.id && isActive(b));
@@ -561,7 +586,7 @@ function renderOverview() {
 const FILTERS = [
   ['all', 'All', () => true], ['new', 'New', b => stage(b) === 'new'], ['accepted', 'Accepted', b => stage(b) === 'accepted'], ['assigned', 'Assigned', b => stage(b) === 'assigned'],
   ['road', 'On the road', b => ['picked', 'transit', 'out'].includes(stage(b))], ['delivered', 'Delivered', b => stage(b) === 'delivered'],
-  ['cancelled', 'Cancelled', b => stage(b) === 'cancelled'],
+  ['cancelled', 'Cancelled', b => stage(b) === 'cancelled'], ['collect', 'To collect', toCollect],
 ];
 let filter = 'all';
 function renderBookings(flashId) {
@@ -579,7 +604,7 @@ function renderBookings(flashId) {
       <td class="col-vehicle">${esc(VEHICLES[b.vehicleId]?.name)}</td>
       <td>${esc(b.eta)}</td>
       <td class="col-driver">${d ? esc(d.name) : '<span class="subtle">Not assigned</span>'}</td>
-      <td>${pill(b)}</td>
+      <td>${pill(b)}${payLine(b)}</td>
     </tr>`;
   }).join('');
   $('rows-empty').hidden = list.length > 0;
@@ -736,6 +761,7 @@ function openDrawer(id) {
         <dt>Loading help</dt><dd>${b.helper ? 'Yes (+₹300)' : 'No'}</dd>
         <dt>Payment</dt><dd>${esc(b.payment || 'Cash')} · after the trip</dd>
         <dt>Estimate</dt><dd>${rs(estimate(b))} + ${rs(v?.perKm || 0)}/km</dd>
+        ${b.fare ? `<dt>Final fare</dt><dd>${rs(b.fare)} · ${esc(b.distanceKm)} km</dd>` : ''}
         ${b.instructions ? `<dt>Instructions</dt><dd>${esc(b.instructions)}</dd>` : ''}
         ${b.rating ? `<dt>Rating</dt><dd>${'★'.repeat(b.rating.stars)}${b.rating.comment ? ' · “' + esc(b.rating.comment) + '”' : ''}</dd>` : ''}
       </dl>
@@ -756,13 +782,32 @@ function openDrawer(id) {
         <p class="hint">${matching.length ? `Only drivers with a ${esc(v?.name)} are listed.`
           : `No drivers with a ${esc(v?.name)} yet. <a href="#drivers" data-close style="color:var(--orange)">Add one on the Drivers page</a>.`}</p>` : (d || st === 'new' ? '' : '<p class="muted">No driver.</p>')}
 
+      ${st === 'cancelled' && !b.fare ? '' : `<h3>Fare &amp; payment</h3>
+      ${b.paidAt ? `
+        <div class="paid-box"><div><strong>Paid ${rs(b.fare)}</strong> by ${esc(b.payment)}<br>
+          <span class="subtle">${clock(b.paidAt)} · ${esc(b.distanceKm)} km</span></div>
+          <button class="btn" id="fp-unpaid">Mark as not paid</button></div>`
+      : st === 'cancelled' ? `<p class="muted">Fare was ${rs(b.fare)}. Not paid.</p>` : `
+        <form id="fare-form" novalidate>
+          <div class="fare-row">
+            <label>Distance (km)<input id="fp-km" type="number" inputmode="numeric" min="1" max="5000" step="1" value="${esc(b.distanceKm || '')}" placeholder="e.g. 120"></label>
+            <label>Final fare (₹)<input id="fp-fare" type="number" inputmode="numeric" min="1" step="1" value="${esc(b.fare || '')}" placeholder="Fills in"></label>
+            <button class="btn ${b.fare ? '' : 'primary'}" type="submit">${b.fare ? 'Update fare' : 'Save fare'}</button>
+          </div>
+          <p class="hint">Rate card: ${rs(v?.base || 0)} + ${rs(v?.perKm || 0)}/km${b.helper ? ' + ₹300 loading help' : ''}. The fare fills in from the distance; change it for a discount.</p>
+        </form>
+        ${b.fare ? `<div class="fare-row" style="margin-top:12px">
+          <label>Paid by<select id="fp-method">${options(PAYMENTS, b.payment || 'Cash')}</select></label>
+          <button class="btn primary" id="fp-paid">Mark paid · ${rs(b.fare)}</button></div>`
+        : '<p class="hint">Set the fare to record the payment.</p>'}`}`}
+
       <h3>Status</h3>
       <div class="actions">
         ${st === 'new' || st === 'cancelled' ? `<button class="btn primary" id="dr-accept">${st === 'new' ? 'Accept booking' : 'Accept again'}</button>` : ''}
         ${next ? `<button class="btn primary" id="dr-next">${next.label}</button>` : ''}
         ${st === 'accepted' ? '<p class="muted">Assign a driver to start the trip.</p>' : ''}
         ${['new', 'accepted', 'assigned'].includes(st) ? '<button class="btn" id="dr-edit">Edit details</button>' : ''}
-        ${['new', 'accepted', 'assigned'].includes(st) ? '<button class="btn danger" id="dr-cancel">Cancel booking</button>' : ''}
+        ${['new', 'accepted', 'assigned'].includes(st) && !b.paidAt ? '<button class="btn danger" id="dr-cancel">Cancel booking</button>' : ''}
         ${st === 'cancelled' || st === 'delivered' ? '<button class="btn danger" id="dr-delete">Delete booking</button>' : ''}
         ${st === 'delivered' ? '<p class="muted">Trip complete.</p>' : ''}
         ${st === 'cancelled' ? `<p class="muted">Cancelled${cancelledBy(b)}. Accept again to bring it back, then assign a driver.${
@@ -776,14 +821,14 @@ function openDrawer(id) {
   // Changes are made by the server, which only applies them if the booking
   // hasn't changed meanwhile (e.g. the client just cancelled it).
   const update = async (body, done) => {
-    document.querySelectorAll('.drawer .actions button, .drawer .assign button').forEach(x => (x.disabled = true));
+    document.querySelectorAll('.drawer .actions button, .drawer .assign button, .drawer .fare-row button, .drawer .paid-box button').forEach(x => (x.disabled = true));
     const r = await api('/api/admin/bookings', { method: 'PATCH', body: { id, ...body } });
     if (r.status === 401) return showLogin('Your session has ended. Please sign in again.');
     if (r.ok) {
       putBooking(withLabels(r.data.booking));
       toast(`${id}: ${done}`);
     } else {
-      toast(r.data.message || "Couldn't update the booking.");
+      toast(r.data.message || Object.values(r.data.fields || {})[0] || "Couldn't update the booking.");
       await loadData();
     }
     renderAll(id);
@@ -796,6 +841,32 @@ function openDrawer(id) {
     update({ action: 'assign', driverId: dr.id }, `Driver assigned: ${dr.name} (${dr.plate})`);
   });
   $('dr-next')?.addEventListener('click', () => update({ action: 'advance' }, next.text));
+  // Fare: fills in from the distance until the admin types their own amount.
+  const km = $('fp-km'), fareIn = $('fp-fare');
+  if (km) {
+    let own = !!b.fare && b.fare !== fareFor(b, b.distanceKm);
+    km.addEventListener('input', () => {
+      km.removeAttribute('aria-invalid');
+      const n = Math.round(Number(km.value));
+      if (!own) fareIn.value = n > 0 ? fareFor(b, n) : '';
+    });
+    fareIn.addEventListener('input', () => { own = fareIn.value !== ''; fareIn.removeAttribute('aria-invalid'); });
+    $('fare-form').addEventListener('input', e => { e.currentTarget.dataset.dirty = '1'; });
+    $('fare-form').addEventListener('submit', e => {
+      e.preventDefault();
+      const n = Number(km.value), f = fareIn.value === '' ? undefined : Number(fareIn.value);
+      if (!(Number.isInteger(n) && n >= 1 && n <= 5000)) { km.setAttribute('aria-invalid', 'true'); km.focus(); return toast('Enter the distance in km (1 to 5000)'); }
+      if (f !== undefined && !(Number.isInteger(f) && f >= 1)) { fareIn.setAttribute('aria-invalid', 'true'); fareIn.focus(); return toast('Enter the fare in whole rupees'); }
+      update({ action: 'price', distanceKm: n, fare: f }, `Fare saved: ${rs(f ?? fareFor(b, n))}`);
+    });
+  }
+  $('fp-paid')?.addEventListener('click', () => {
+    const method = $('fp-method').value;
+    update({ action: 'paid', method }, `Payment recorded: ${rs(b.fare)} by ${method}`);
+  });
+  $('fp-unpaid')?.addEventListener('click', () => {
+    if (confirm(`Mark ${id} as not paid? Use this if the payment was recorded by mistake or refunded.`)) update({ action: 'unpaid' }, 'Marked as not paid');
+  });
   $('dr-accept')?.addEventListener('click', () => {
     if (st === 'new') return update({ action: 'accept' }, 'Accepted. Now assign a driver.');
     const byClient = cancelledBy(b) === ' by the client';
@@ -942,7 +1013,9 @@ function openBookingForm(id, presetClientId) {
 }
 
 async function deleteBooking(id) {
-  if (!confirm(`Delete ${id} permanently? This can't be undone.`)) return;
+  const bk = BOOKINGS.find(x => x.id === id);
+  const unpaid = bk && toCollect(bk) ? ' It is not marked as paid yet.' : '';
+  if (!confirm(`Delete ${id} permanently?${unpaid} This can't be undone.`)) return;
   const r = await adminCall('/api/admin/bookings?id=' + encodeURIComponent(id), 'DELETE');
   if (!r.ok) return;
   setBookings(BOOKINGS.filter(b => b.id !== id));
@@ -1167,8 +1240,9 @@ async function poll() {
     const before = JSON.stringify([BOOKINGS, DRIVERS]);
     const added = await loadData();
     if (!added || JSON.stringify([BOOKINGS, DRIVERS]) === before) return;
-    // Don't redraw an open driver form (it would lose what's typed).
-    if ($('drawer-root').querySelector('form')) return renderOverview();
+    // Don't redraw an open form (it would lose what's typed). The fare form only counts once typed in.
+    const form = $('drawer-root').querySelector('form');
+    if (form && (form.id !== 'fare-form' || form.dataset.dirty)) return renderOverview();
     renderAll(added[0]?.id);
     if (added.length) toast(added.length === 1 ? `New booking ${added[0].id} from ${added[0].client}` : `${added.length} new bookings`);
     if (openId) openDrawer(openId);

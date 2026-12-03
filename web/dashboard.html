@@ -267,6 +267,12 @@
   .tactions { display:flex; gap:8px; margin-top:12px; }
   .tactions .bbtn { flex:1; height:46px; font-size:14px; margin:0; }
   .tnote { color:var(--subtle); font-size:12px; margin-top:8px; }
+  .farebox { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-top:14px; padding:14px 16px; border:1px solid rgba(255,181,71,.35); background:rgba(255,181,71,.07); border-radius:16px; }
+  .farebox small { display:block; color:var(--muted); font-size:12px; }
+  .farebox b { font-size:20px; }
+  .farebox span { color:var(--muted); font-size:13px; text-align:right; }
+  .farebox.paid { border-color:rgba(61,214,140,.4); background:rgba(61,214,140,.08); }
+  .farebox.paid span { color:#3DD68C; }
   .rate { border-radius:18px; border:1px solid var(--ring); background:var(--field); padding:16px; margin-top:14px; }
   .rate strong { display:block; font-size:16px; }
   .rate .rsub { color:var(--muted); font-size:13px; margin-top:2px; }
@@ -720,6 +726,10 @@
     if (t === 'In transit') return { ...n, title: 'On the way', body: `${s.id} is on its way to ${s.to}.` };
     if (t === 'Out for delivery') return { ...n, title: 'Out for delivery', body: `${s.id} is nearly at ${s.to}.` };
     if (t === 'Delivered') return { ...n, title: 'Delivered', body: `${s.id} was delivered to ${s.to}. Tap to rate it.` };
+    if (/^Fare (set|changed): /.test(t)) {
+      return { ...n, title: t.startsWith('Fare set') ? 'Final fare' : 'Fare updated', body: `${s.id}: ${t.replace(/^Fare (set|changed): /, '')}.` };
+    }
+    if (t.startsWith('Payment received: ')) return { ...n, title: 'Payment received', body: `${s.id}: ${t.replace('Payment received: ', '')}. Thank you!` };
     if (t === 'Cancelled by you') return { ...n, title: 'Booking cancelled', body: `You cancelled ${s.id}.` };
     if (t.startsWith('Cancelled')) return { ...n, title: 'Booking cancelled', body: `${s.id} was cancelled by TAC.` };
     return null;
@@ -802,11 +812,18 @@
     // Actions on the client's own bookings, and a rating once delivered.
     const actions = mine ? `
       <div class="tactions">
-        ${s.status === 'booked' ? `<button class="bbtn secondary danger" data-cancel="${esc(s.id)}">Cancel booking</button>` : ''}
+        ${s.status === 'booked' && !s.paidAt ? `<button class="bbtn secondary danger" data-cancel="${esc(s.id)}">Cancel booking</button>` : ''}
         <button class="bbtn secondary" data-again="${esc(s.id)}">Book again</button>
       </div>
-      ${s.status === 'booked' ? '<p class="tnote">Free cancellation until the vehicle picks up your goods.</p>' : ''}` : '';
+      ${s.status === 'booked' && !s.paidAt ? '<p class="tnote">Free cancellation until the vehicle picks up your goods.</p>' : ''}` : '';
+    // Final fare once TAC sets it from the actual distance, and whether it's paid.
+    const fareBox = mine && s.fare && s.status !== 'cancelled' ? `
+      <div class="farebox ${s.paidAt ? 'paid' : ''}">
+        <div><small>${s.paidAt ? 'Paid' : 'Final fare'} · ${esc(s.distanceKm)} km</small><b>₹${s.fare.toLocaleString('en-IN')}</b></div>
+        <span>${s.paidAt ? `Paid by ${esc(s.payment)} ✓` : `Pay by ${esc(s.payment)}${s.status === 'delivered' ? '' : ' after the trip'}`}</span>
+      </div>` : '';
     out.innerHTML = `<section class="hero rise" style="--i:0">${heroHTML(s)}</section>
+      ${fareBox}
       ${actions}
       ${s.status === 'delivered' ? rateHTML(s) : ''}
       <h2 class="section">Journey</h2>

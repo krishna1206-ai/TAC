@@ -3,14 +3,18 @@
 //   PATCH /api/admin/bookings  { id, action: 'accept' }   accept a new booking, or accept a cancelled one again
 //   PATCH /api/admin/bookings  { id, action: 'assign', driverId }   (also accepts it, if not yet)
 //   PATCH /api/admin/bookings  { id, action: 'advance' }   next status step
-//   PATCH /api/admin/bookings  { id, action: 'cancel' }
+//   PATCH /api/admin/bookings  { id, action: 'price', distanceKm, fare? }   final fare (defaults to the rate card)
+//   PATCH /api/admin/bookings  { id, action: 'paid', method }   payment received (Cash / UPI / Card)
+//   PATCH /api/admin/bookings  { id, action: 'unpaid' }   undo a payment
+//   PATCH /api/admin/bookings  { id, action: 'cancel' }   (not once paid)
 //   PATCH /api/admin/bookings  { id, action: 'edit', pickup, drop, weightKg, goods, vehicleId, date, slot, payment, helper, instructions, client }
 //   POST  /api/admin/bookings  { clientId | client, pickup, drop, weightKg, goods, vehicleId, date, slot, payment, helper, instructions }
 //   DELETE /api/admin/bookings?id=TAC-B123456   cancelled or delivered only
 // Each change only applies if the booking is still in the state the admin saw
 // (status, step and driver); otherwise 409 "changed" and the panel reloads.
-const { route, fail, str } = require('../_lib/app');
-const { SELECT, forAdmin, parseHistory, stage, NEXT, tripFields, insertBooking } = require('../_lib/bookings');
+const { route, fail, str, check } = require('../_lib/app');
+const { SELECT, forAdmin, parseHistory, stage, NEXT, tripFields, insertBooking, fareFor, rupees } = require('../_lib/bookings');
+const { PAYMENTS } = require('../_lib/catalog');
 
 const ACTIVE = "b.status NOT IN ('delivered', 'cancelled')";
 
@@ -65,8 +69,37 @@ async function change({ db, body }) {
       set.eta = 'Delivered ' + new Date(now).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' });
     }
     history.push({ at: now, text: next.text });
+  } else if (body.action === 'price') {
+    // Final fare from the actual distance. The fare defaults to the rate card; TAC can change it (e.g. a discount).
+    if (r.status === 'cancelled') fail(409, 'cannot_price', { message: 'This booking was cancelled.' });
+    if (r.paid_at) fail(409, 'paid', { message: 'This booking is paid. Mark it as not paid first to change the fare.' });
+    const km = Number(body.distanceKm);
+    const fare = body.fare === undefined || body.fare === '' || body.fare === null ? fareFor(r, km) : Number(body.fare);
+    check({
+      distanceKm: !(Number.isInteger(km) && km >= 1 && km <= 5000) ? 'Enter the distance in km (1 to 5000)' : '',
+      fare: !(Number.isInteger(fare) && fare >= 1 && fare <= 10000000) ? 'Enter the fare in rupees' : '',
+    });
+    set.distance_km = km;
+    set.fare = fare;
+    extra = ' AND paid_at IS NULL';
+    history.push({ at: now, text: `${r.fare ? 'Fare changed' : 'Fare set'}: ${rupees(fare)} for ${km} km` });
+  } else if (body.action === 'paid') {
+    if (r.status === 'cancelled') fail(409, 'cannot_pay', { message: 'This booking was cancelled.' });
+    if (!r.fare) fail(409, 'no_fare', { message: 'Set the fare first.' });
+    if (r.paid_at) fail(409, 'paid', { message: 'This booking is already paid.' });
+    const method = PAYMENTS.includes(body.method) ? body.method : r.payment;
+    set.paid_at = now;
+    set.payment = method;
+    extra = ' AND paid_at IS NULL';
+    history.push({ at: now, text: `Payment received: ${rupees(r.fare)} by ${method}` });
+  } else if (body.action === 'unpaid') {
+    if (!r.paid_at) fail(409, 'not_paid', { message: 'This booking is not marked as paid.' });
+    set.paid_at = null;
+    extra = ' AND paid_at IS NOT NULL';
+    history.push({ at: now, text: 'Payment marked as not received' });
   } else if (body.action === 'cancel') {
     if (r.status !== 'booked') fail(409, 'cannot_cancel', { message: 'Only bookings not yet picked up can be cancelled.' });
+    if (r.paid_at) fail(409, 'paid', { message: 'This booking is paid. Mark it as not paid (after refunding) before cancelling.' });
     set.status = 'cancelled';
     set.driver_id = null;
     history.push({ at: now, text: 'Cancelled by admin' });

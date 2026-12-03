@@ -1,7 +1,7 @@
 // Bookings: database rows -> what the client app and the admin panel see,
 // the trip details rules, and the status steps an admin can apply.
 const { str, check } = require('./app');
-const { VEHICLES, GOODS, SLOTS, PAYMENTS, PROGRESS, fmtKg } = require('./catalog');
+const { VEHICLES, GOODS, SLOTS, PAYMENTS, HELP_FEE, PROGRESS, fmtKg } = require('./catalog');
 
 const parseHistory = h => {
   try {
@@ -38,6 +38,9 @@ function common(r) {
     history: parseHistory(r.history),
     createdAt: num(r.created_at),
     acceptedAt: num(r.accepted_at) || undefined, // TAC accepted it
+    distanceKm: num(r.distance_km) || undefined,
+    fare: num(r.fare) || undefined, // final fare in rupees, once TAC sets it
+    paidAt: num(r.paid_at) || undefined,
     driver: r.driver_id && r.driver_name ? { name: r.driver_name, plate: r.driver_plate, phone: r.driver_phone } : undefined,
   };
 }
@@ -115,6 +118,13 @@ function tripFields(body, { keepDate } = {}) {
   };
 }
 
+/** Fare for a trip: the vehicle's fixed charge + per km, plus loading help. */
+function fareFor(b, km) {
+  const v = VEHICLES[b.vehicle_id || b.vehicleId];
+  return v ? v.base + v.perKm * km + (Number(b.helper) ? HELP_FEE : 0) : 0;
+}
+const rupees = n => '₹' + Number(n).toLocaleString('en-IN');
+
 const crypto = require('crypto');
 /** Inserts a booking with a fresh TAC-B id (retrying on the rare clash); returns the id. */
 async function insertBooking(db, { userId, client, trip, instructions, text, accepted = false }) {
@@ -157,5 +167,5 @@ const NEXT = {
 
 module.exports = {
   SELECT, forClient, forAdmin, parseHistory, dayLabel, dateLabel, istDate, tripFields, insertBooking,
-  stage, isActiveStatus, NEXT,
+  stage, isActiveStatus, NEXT, fareFor, rupees,
 };
