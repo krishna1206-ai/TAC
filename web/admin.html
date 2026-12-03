@@ -276,7 +276,7 @@
     <section data-page="overview">
       <div class="kpis" id="kpis"></div>
       <div class="grid2">
-        <div class="card"><h2>Needs a driver <span id="attn-count"></span></h2><div id="attn"></div></div>
+        <div class="card"><h2>Needs action <span id="attn-count"></span></h2><div id="attn"></div></div>
         <div class="card"><h2>Driver availability</h2><div id="avail"></div></div>
       </div>
     </section>
@@ -389,6 +389,7 @@ async function loadData() {
 /* ---------------- status model ---------------- */
 const STAGES = [
   { key: 'new', label: 'New', color: '--orange' },
+  { key: 'accepted', label: 'Accepted', color: '--success' },
   { key: 'assigned', label: 'Driver assigned', color: '--violet' },
   { key: 'picked', label: 'Picked up', color: '--blue' },
   { key: 'transit', label: 'In transit', color: '--blue' },
@@ -401,7 +402,8 @@ function stage(b) {
   if (b.status === 'delivered') return 'delivered';
   if (b.status === 'out') return 'out';
   if (b.status === 'transit') return b.step === 0 ? 'picked' : 'transit';
-  return b.driverId ? 'assigned' : 'new';
+  if (b.driverId) return 'assigned';
+  return b.acceptedAt ? 'accepted' : 'new'; // new = waiting for TAC to accept or cancel
 }
 const stageInfo = k => STAGES.find(s => s.key === k);
 const isActive = b => !['delivered', 'cancelled'].includes(b.status);
@@ -525,23 +527,24 @@ window.addEventListener('hashchange', () => go(location.hash.slice(1)));
 /* ---------------- overview ---------------- */
 function renderOverview() {
   const newOnes = BOOKINGS.filter(b => stage(b) === 'new');
+  const todo = [...newOnes, ...BOOKINGS.filter(b => stage(b) === 'accepted')]; // accept, or assign a driver
   const active = BOOKINGS.filter(b => isActive(b) && stage(b) !== 'new');
   const delivered = BOOKINGS.filter(b => b.status === 'delivered');
   const revenue = BOOKINGS.filter(b => b.status !== 'cancelled').reduce((s, b) => s + estimate(b), 0);
   $('kpis').innerHTML = [
-    ['New bookings', newOnes.length, 'waiting for a driver', 'var(--orange)'],
-    ['Active trips', active.length, 'assigned or on the road', '#fff'],
+    ['New bookings', newOnes.length, 'waiting for you to accept', 'var(--orange)'],
+    ['Active trips', active.length, 'accepted or on the road', '#fff'],
     ['Delivered', delivered.length, 'completed', 'var(--success)'],
     ['Booked value', rs(revenue), 'base fares, before distance', '#fff'],
   ].map(([l, v, s, c]) => `<div class="kpi"><span>${l}</span><strong style="color:${c}">${v}</strong><small>${s}</small></div>`).join('');
 
-  $('attn-count').innerHTML = newOnes.length ? `<span class="pill" style="color:var(--orange);border-color:rgba(255,122,47,.4)">${newOnes.length}</span>` : '';
-  $('attn').innerHTML = newOnes.length ? newOnes.map(b => `
+  $('attn-count').innerHTML = todo.length ? `<span class="pill" style="color:var(--orange);border-color:rgba(255,122,47,.4)">${todo.length}</span>` : '';
+  $('attn').innerHTML = todo.length ? todo.map(b => `
     <div class="attn">
       <div class="info"><strong>${esc(b.id)} · ${esc(b.client)}</strong>
         <span>${esc(b.from)} → ${esc(b.to)} · ${esc(VEHICLES[b.vehicleId]?.name)} · ${esc(b.eta)}</span></div>
-      <button class="btn primary" data-open="${esc(b.id)}">Assign</button>
-    </div>`).join('') : '<p class="empty">All bookings have a driver. 🎉</p>';
+      <button class="btn primary" data-open="${esc(b.id)}">${stage(b) === 'new' ? 'Accept or cancel' : 'Assign driver'}</button>
+    </div>`).join('') : '<p class="empty">Nothing waiting. Every booking is accepted and has a driver. 🎉</p>';
 
   $('avail').innerHTML = activeDrivers().map(d => {
     const trip = BOOKINGS.find(b => b.driverId === d.id && isActive(b));
@@ -556,7 +559,7 @@ function renderOverview() {
 
 /* ---------------- bookings ---------------- */
 const FILTERS = [
-  ['all', 'All', () => true], ['new', 'New', b => stage(b) === 'new'], ['assigned', 'Assigned', b => stage(b) === 'assigned'],
+  ['all', 'All', () => true], ['new', 'New', b => stage(b) === 'new'], ['accepted', 'Accepted', b => stage(b) === 'accepted'], ['assigned', 'Assigned', b => stage(b) === 'assigned'],
   ['road', 'On the road', b => ['picked', 'transit', 'out'].includes(stage(b))], ['delivered', 'Delivered', b => stage(b) === 'delivered'],
   ['cancelled', 'Cancelled', b => stage(b) === 'cancelled'],
 ];
@@ -740,7 +743,8 @@ function openDrawer(id) {
       <h3>Driver</h3>
       ${d ? `<div class="driver-card"><span class="avatar">${esc(driverInitials(d.name))}</span>
               <div><strong>${esc(d.name)}${d.removed ? ' <span class="subtle">(removed)</span>' : ''}</strong><span>${esc(d.plate)} · ${esc(d.phone)}</span></div></div>` : ''}
-      ${st === 'new' || st === 'assigned' ? `
+      ${st === 'new' ? '<p class="muted">Accept the booking first, then assign a driver.</p>' : ''}
+      ${st === 'accepted' || st === 'assigned' ? `
         <div class="assign" style="margin-top:${d ? 10 : 0}px">
           <select id="dr-select" aria-label="Driver">
             <option value="">${d ? 'Change driver…' : 'Choose a driver…'}</option>
@@ -750,17 +754,19 @@ function openDrawer(id) {
           <button class="btn primary" id="dr-assign">${d ? 'Update' : 'Assign'}</button>
         </div>
         <p class="hint">${matching.length ? `Only drivers with a ${esc(v?.name)} are listed.`
-          : `No drivers with a ${esc(v?.name)} yet. <a href="#drivers" data-close style="color:var(--orange)">Add one on the Drivers page</a>.`}</p>` : (d ? '' : '<p class="muted">No driver.</p>')}
+          : `No drivers with a ${esc(v?.name)} yet. <a href="#drivers" data-close style="color:var(--orange)">Add one on the Drivers page</a>.`}</p>` : (d || st === 'new' ? '' : '<p class="muted">No driver.</p>')}
 
       <h3>Status</h3>
       <div class="actions">
+        ${st === 'new' || st === 'cancelled' ? `<button class="btn primary" id="dr-accept">${st === 'new' ? 'Accept booking' : 'Accept again'}</button>` : ''}
         ${next ? `<button class="btn primary" id="dr-next">${next.label}</button>` : ''}
-        ${st === 'new' ? '<p class="muted">Assign a driver to start the trip.</p>' : ''}
-        ${st === 'new' || st === 'assigned' ? '<button class="btn" id="dr-edit">Edit details</button>' : ''}
-        ${st === 'new' || st === 'assigned' ? '<button class="btn danger" id="dr-cancel">Cancel booking</button>' : ''}
+        ${st === 'accepted' ? '<p class="muted">Assign a driver to start the trip.</p>' : ''}
+        ${['new', 'accepted', 'assigned'].includes(st) ? '<button class="btn" id="dr-edit">Edit details</button>' : ''}
+        ${['new', 'accepted', 'assigned'].includes(st) ? '<button class="btn danger" id="dr-cancel">Cancel booking</button>' : ''}
         ${st === 'cancelled' || st === 'delivered' ? '<button class="btn danger" id="dr-delete">Delete booking</button>' : ''}
         ${st === 'delivered' ? '<p class="muted">Trip complete.</p>' : ''}
-        ${st === 'cancelled' ? '<p class="muted">This booking was cancelled.</p>' : ''}
+        ${st === 'cancelled' ? `<p class="muted">Cancelled${cancelledBy(b)}. Accept again to bring it back, then assign a driver.${
+          b.pickupDate && b.pickupDate < ymd(0) ? ' Its pickup day has passed, so edit the date after accepting.' : ''}</p>` : ''}
       </div>
 
       <h3>History</h3>
@@ -790,12 +796,25 @@ function openDrawer(id) {
     update({ action: 'assign', driverId: dr.id }, `Driver assigned: ${dr.name} (${dr.plate})`);
   });
   $('dr-next')?.addEventListener('click', () => update({ action: 'advance' }, next.text));
+  $('dr-accept')?.addEventListener('click', () => {
+    if (st === 'new') return update({ action: 'accept' }, 'Accepted. Now assign a driver.');
+    const byClient = cancelledBy(b) === ' by the client';
+    if (confirm(`Accept ${id} again?${byClient ? ' The client cancelled it themselves, so check with them first.' : ''} The client will see it as accepted.`)) {
+      update({ action: 'accept' }, 'Accepted again. Now assign a driver.');
+    }
+  });
   $('dr-edit')?.addEventListener('click', () => openBookingForm(id));
   $('dr-delete')?.addEventListener('click', () => deleteBooking(id));
   $('dr-cancel')?.addEventListener('click', () => {
     if (confirm(`Cancel ${id}? The client will see it as cancelled.`)) update({ action: 'cancel' }, 'Cancelled by admin');
   });
   document.querySelector('.drawer .x').focus();
+}
+/** " by the client" or " by TAC", from the latest cancel in the history. */
+function cancelledBy(b) {
+  const last = [...b.history].reverse().find(h => /^Cancelled/.test(h.text));
+  if (!last) return '';
+  return /admin|TAC/.test(last.text) ? ' by TAC' : ' by the client';
 }
 function closeDrawer() { openId = null; $('drawer-root').innerHTML = ''; }
 document.addEventListener('click', e => {

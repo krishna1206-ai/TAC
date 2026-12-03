@@ -1,6 +1,7 @@
 // All bookings, for the signed-in admin.
 //   GET   /api/admin/bookings  -> { bookings: [...] } newest first
-//   PATCH /api/admin/bookings  { id, action: 'assign', driverId }
+//   PATCH /api/admin/bookings  { id, action: 'accept' }   accept a new booking, or accept a cancelled one again
+//   PATCH /api/admin/bookings  { id, action: 'assign', driverId }   (also accepts it, if not yet)
 //   PATCH /api/admin/bookings  { id, action: 'advance' }   next status step
 //   PATCH /api/admin/bookings  { id, action: 'cancel' }
 //   PATCH /api/admin/bookings  { id, action: 'edit', pickup, drop, weightKg, goods, vehicleId, date, slot, payment, helper, instructions, client }
@@ -25,9 +26,22 @@ async function change({ db, body }) {
   const history = parseHistory(r.history);
   const now = Date.now();
   const set = {};
+  let extra = ''; // more WHERE conditions for this change
 
-  if (body.action === 'assign') {
-    if (st !== 'new' && st !== 'assigned') fail(409, 'cannot_assign', { message: 'Drivers can only be changed before pickup.' });
+  if (body.action === 'accept') {
+    if (st === 'new') {
+      set.accepted_at = now;
+      extra = ' AND accepted_at IS NULL'; // never accepted twice
+      history.push({ at: now, text: 'Accepted by TAC' });
+    } else if (st === 'cancelled') {
+      // Bring a cancelled booking back: accepted, no driver, waiting for pickup.
+      Object.assign(set, { status: 'booked', step: -1, driver_id: null, accepted_at: now });
+      history.push({ at: now, text: 'Accepted again by TAC' });
+    } else {
+      fail(409, 'cannot_accept', { message: 'This booking is already accepted.' });
+    }
+  } else if (body.action === 'assign') {
+    if (!['new', 'accepted', 'assigned'].includes(st)) fail(409, 'cannot_assign', { message: 'Drivers can only be changed before pickup.' });
     const driverId = str(body, 'driverId', 40);
     const [d] = await db('SELECT * FROM drivers WHERE id = $1 AND removed = 0', [driverId]);
     if (!d) fail(422, 'invalid', { message: 'Choose a driver.' });
@@ -36,6 +50,11 @@ async function change({ db, body }) {
     const [busy] = await db(`SELECT b.id FROM bookings b WHERE b.driver_id = $1 AND ${ACTIVE} AND b.id <> $2`, [d.id, id]);
     if (busy) fail(409, 'driver_busy', { message: `${d.name} is on ${busy.id}.` });
     set.driver_id = d.id;
+    if (st === 'new') {
+      // Assigning a driver also accepts the booking.
+      set.accepted_at = now;
+      history.push({ at: now, text: 'Accepted by TAC' });
+    }
     history.push({ at: now, text: `Driver assigned: ${d.name} (${d.plate})` });
   } else if (body.action === 'advance') {
     const next = NEXT[st];
@@ -82,7 +101,7 @@ async function change({ db, body }) {
   if (r.driver_id) params.push(r.driver_id);
   const done = await db(
     `UPDATE bookings SET ${cols.map((c, i) => `${c} = $${i + 1}`).join(', ')}, history = $${n + 1}, updated_at = $${n + 2}
-     WHERE id = $${n + 3} AND status = $${n + 4} AND step = $${n + 5} AND ${sameDriver} RETURNING id`,
+     WHERE id = $${n + 3} AND status = $${n + 4} AND step = $${n + 5} AND ${sameDriver}${extra} RETURNING id`,
     params,
   );
   if (!done.length) fail(409, 'changed', { message: 'This booking was just changed. Showing the latest.' });
@@ -103,7 +122,8 @@ async function create({ db, body }) {
     client = str(body, 'client', 80).replace(/\s+/g, ' ');
     if (client.length < 2) fail(422, 'invalid', { fields: { client: "Choose a client or enter the walk-in client's name" } });
   }
-  const id = await insertBooking(db, { userId, client, trip, instructions: str(body, 'instructions', 300), text: 'Booked by TAC' });
+  // TAC made it, so it is accepted straight away.
+  const id = await insertBooking(db, { userId, client, trip, instructions: str(body, 'instructions', 300), text: 'Booked by TAC', accepted: true });
   return [201, { booking: forAdmin(await one(db, id)) }];
 }
 

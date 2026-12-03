@@ -187,7 +187,7 @@ describe('bookings, end to end', () => {
 
     mine = (await call(routes.bookings, { jar: client })).body.bookings.find(x => x.id === b.id);
     expect(mine.progress).toBe(1);
-    expect(mine.history.map(h => h.text)).toEqual(['Booked by client', 'Driver assigned: Ramesh Patel (GJ 05 AB 1234)', 'Picked up', 'In transit', 'Out for delivery', 'Delivered']);
+    expect(mine.history.map(h => h.text)).toEqual(['Booked by client', 'Accepted by TAC', 'Driver assigned: Ramesh Patel (GJ 05 AB 1234)', 'Picked up', 'In transit', 'Out for delivery', 'Delivered']);
 
     const rated = await call(routes.bookings, { method: 'PATCH', jar: client, body: { id: b.id, action: 'rate', stars: 4, comment: 'On time' } });
     expect(rated.body.booking.rating).toEqual({ stars: 4, comment: 'On time' });
@@ -333,6 +333,59 @@ describe('admin: bookings CRUD', () => {
     expect((await call(routes.adminBookings, { method: 'PATCH', jar: admin, body: { ...trip, id: walk.id, action: 'edit', client: 'X Y' } })).status).toBe(409);
     expect((await call(routes.adminBookings, { method: 'DELETE', jar: admin, url: `/x?id=${walk.id}` })).status).toBe(200);
     expect((await call(routes.adminBookings, { jar: admin })).body.bookings.map(b => b.id)).not.toContain(walk.id);
+  });
+});
+
+describe('admin: accept and cancel', () => {
+  test('accept a new booking; cancel it; accept it again', async () => {
+    const admin = await adminJar();
+    const client = {};
+    await signup(client);
+    const b = (await call(routes.bookings, { method: 'POST', jar: client, body: booking() })).body.booking;
+    expect(b.acceptedAt).toBeUndefined();
+    const patch = body => call(routes.adminBookings, { method: 'PATCH', jar: admin, body: { id: b.id, ...body } });
+
+    const acc = await patch({ action: 'accept' });
+    expect(acc.status).toBe(200);
+    expect(acc.body.booking.acceptedAt).toBeGreaterThan(0);
+    expect((await patch({ action: 'accept' })).status).toBe(409); // already accepted
+
+    // Client sees it was accepted.
+    let mine = (await call(routes.bookings, { jar: client })).body.bookings[0];
+    expect(mine.acceptedAt).toBeGreaterThan(0);
+    expect(mine.history.map(h => h.text)).toEqual(['Booked by client', 'Accepted by TAC']);
+
+    // Cancel (with a driver assigned), then accept again: back to accepted, no driver.
+    await patch({ action: 'assign', driverId: 'd1' });
+    expect((await patch({ action: 'cancel' })).body.booking.status).toBe('cancelled');
+    const again = await patch({ action: 'accept' });
+    expect(again.body.booking).toMatchObject({ status: 'booked', step: -1 });
+    expect(again.body.booking.driverId).toBeUndefined();
+    expect(again.body.booking.history.map(h => h.text).slice(-2)).toEqual(['Cancelled by admin', 'Accepted again by TAC']);
+    mine = (await call(routes.bookings, { jar: client })).body.bookings[0];
+    expect(mine.status).toBe('booked');
+
+    // The client can still cancel it; TAC can accept it again after that too.
+    await call(routes.bookings, { method: 'PATCH', jar: client, body: { id: b.id, action: 'cancel' } });
+    expect((await patch({ action: 'accept' })).body.booking.status).toBe('booked');
+
+    // Not once on the road.
+    await patch({ action: 'assign', driverId: 'd1' });
+    await patch({ action: 'advance' });
+    expect((await patch({ action: 'accept' })).status).toBe(409);
+  });
+
+  test('assigning a driver to a new booking accepts it; TAC-made bookings start accepted', async () => {
+    const admin = await adminJar();
+    const client = {};
+    await signup(client);
+    const b = (await call(routes.bookings, { method: 'POST', jar: client, body: booking() })).body.booking;
+    const r = await call(routes.adminBookings, { method: 'PATCH', jar: admin, body: { id: b.id, action: 'assign', driverId: 'd2' } });
+    expect(r.body.booking.acceptedAt).toBeGreaterThan(0);
+    const made = await call(routes.adminBookings, {
+      method: 'POST', jar: admin, body: { ...booking(), dayOffset: undefined, date: istYmd(3), client: 'Walk In Co' },
+    });
+    expect(made.body.booking.acceptedAt).toBeGreaterThan(0);
   });
 });
 

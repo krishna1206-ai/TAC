@@ -220,6 +220,7 @@ const ADDED_COLUMNS = [
   ['users', 'pw_changed_at', 'BIGINT'], // sessions issued before this are signed out
   ['bookings', 'pickup_date', 'TEXT'], // YYYY-MM-DD (India time)
   ['bookings', 'slot', 'TEXT'],
+  ['bookings', 'accepted_at', 'BIGINT'], // set when TAC accepts the booking
   ['tickets', 'reply', 'TEXT'],
   ['tickets', 'replied_at', 'BIGINT'],
 ];

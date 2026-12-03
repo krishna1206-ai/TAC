@@ -521,8 +521,8 @@
 
 <script>
   const STEPS = ['Picked up', 'In transit', 'Out for delivery', 'Delivered'];
-  const LABEL = { booked: 'Booked', out: 'Out for delivery', transit: 'In transit', delivered: 'Delivered', cancelled: 'Cancelled' };
-  const COLOR = { booked: '#B98CFF', out: '#FF7A2F', transit: '#5B8CFF', delivered: '#3DD68C', cancelled: '#8A93A8' };
+  const LABEL = { booked: 'Booked', waiting: 'Waiting for TAC', accepted: 'Accepted', out: 'Out for delivery', transit: 'In transit', delivered: 'Delivered', cancelled: 'Cancelled' };
+  const COLOR = { booked: '#B98CFF', waiting: '#FFB547', accepted: '#B98CFF', out: '#FF7A2F', transit: '#5B8CFF', delivered: '#3DD68C', cancelled: '#8A93A8' };
   const isActive = s => s.status !== 'delivered' && s.status !== 'cancelled';
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -569,6 +569,8 @@
   }
 
   // ---------- shared pieces ----------
+  // A booking waits for TAC to accept it; then it shows as Accepted until pickup.
+  const chipKey = s => s.status !== 'booked' ? s.status : s.acceptedAt ? 'accepted' : 'waiting';
   const chipHTML = st => `<span class="chip" style="color:${COLOR[st]};border-color:${COLOR[st]}55;background:${COLOR[st]}1A">${LABEL[st]}</span>`;
   const etaText = s => s.status === 'delivered' ? s.eta : (s.status === 'booked' ? 'Pickup ' : 'ETA ') + s.eta;
 
@@ -577,7 +579,7 @@
     <button class="row" data-open="${esc(s.id)}">
       <div class="mode" style="color:${COLOR[s.status]};border-color:${COLOR[s.status]}66">${esc(s.mode.toUpperCase())}</div>
       <div class="body">
-        <div class="top"><span class="sender">${esc(s.sender)}</span>${chipHTML(s.status)}</div>
+        <div class="top"><span class="sender">${esc(s.sender)}</span>${chipHTML(chipKey(s))}</div>
         <p class="meta">${esc(s.id)} · ${esc(s.from)} → ${esc(s.to)}</p>
         <p class="eta2">${esc(etaText(s))} · ${esc(s.contents)}</p>
       </div>
@@ -586,7 +588,7 @@
   const heroHTML = s => `
     <div class="hero-top">${isActive(s) && s.status !== 'booked'
       ? '<span class="live"><i></i>LIVE</span>'
-      : chipHTML(s.status)}<span class="hero-id">${esc(s.id)}</span></div>
+      : chipHTML(chipKey(s))}<span class="hero-id">${esc(s.id)}</span></div>
     <p class="label">${!isActive(s) ? 'Status' : s.status === 'booked' ? 'Pickup' : 'Arriving'}</p>
     <p class="eta">${esc(s.status === 'cancelled' ? 'Cancelled' : s.eta)}</p>
     <p class="from">${esc(s.vehicleId ? `${s.sender} · ${s.contents}` : `From ${s.sender} · ${s.mode}`)}</p>
@@ -709,7 +711,10 @@
   function notifFrom(s, h, i) {
     const n = { id: `${s.id}-${i}`, at: h.at, shipmentId: s.id }, t = h.text;
     const vehicle = s.sender.replace(/ booking$/, '').toLowerCase();
-    if (t.startsWith('Booked')) return { ...n, title: 'Booking confirmed', body: `${s.id}: we're finding a driver for your ${vehicle}.` };
+    if (t === 'Booked by TAC') return { ...n, title: 'Booking confirmed', body: `${s.id}: TAC booked a ${vehicle} for you. We're finding a driver.` };
+    if (t.startsWith('Booked')) return { ...n, title: 'Booking received', body: `${s.id}: TAC will confirm your ${vehicle} booking soon.` };
+    if (t === 'Accepted by TAC') return { ...n, title: 'Booking accepted', body: `${s.id}: TAC accepted your booking. We're finding a driver.` };
+    if (t === 'Accepted again by TAC') return { ...n, title: 'Booking accepted again', body: `${s.id} is back on. We're finding a driver.` };
     if (t.startsWith('Driver assigned')) return { ...n, title: 'Driver assigned', body: `${s.id}: ${t.replace('Driver assigned: ', '')} will pick up your goods.` };
     if (t === 'Picked up') return { ...n, title: 'Picked up', body: `${s.id} was picked up from ${s.from}.` };
     if (t === 'In transit') return { ...n, title: 'On the way', body: `${s.id} is on its way to ${s.to}.` };
