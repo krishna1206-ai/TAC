@@ -2,8 +2,9 @@
 //   POST /api/auth  { action: 'signup', name, kind, company, contact, password }
 //   POST /api/auth  { action: 'login', contact, password }
 //   POST /api/auth  { action: 'logout' }
-//   POST /api/auth  { action: 'forgot', contact }  texts a 6-digit code to the account's mobile
-//         (MSG91 template MSG91_TEMPLATE_RESET). Same answer whether or not the account exists.
+//   POST /api/auth  { action: 'forgot', contact }  sends a 6-digit code to the account's email (Resend)
+//         and/or mobile (MSG91 template MSG91_TEMPLATE_RESET), whichever is set up and on the account.
+//         Same answer whether or not the account exists.
 //   POST /api/auth  { action: 'reset', contact, code, password }  sets a new password with the
 //         code, signs out the client's other sessions and signs this browser in.
 // Success sets the tac_session cookie and returns the client's details.
@@ -13,6 +14,7 @@ const auth = require('./_lib/auth');
 const { loadMe, createUser, passwordOf } = require('./_lib/users');
 const { normLogin } = require('./_lib/catalog');
 const { sendSms, smsStatus, smsNumber } = require('./_lib/sms');
+const { sendEmail, emailStatus, resetEmail, isAddress } = require('./_lib/email');
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 // Checked when the account doesn't exist, so a wrong contact takes as long as a wrong password.
@@ -64,18 +66,26 @@ const codeHash = (userId, code) =>
 async function forgot({ db, body }) {
   const contact = str(body, 'contact', 120);
   check({ contact: contact ? '' : 'Enter your email or phone' });
-  if (!smsStatus().events.includes('reset')) fail(503, 'reset_off');
-  const u = await findUser(db, contact, 'id, phone, reset_sent_at');
+  const bySms = smsStatus().events.includes('reset');
+  const byEmail = emailStatus().configured;
+  if (!bySms && !byEmail) fail(503, 'reset_off');
+  const u = await findUser(db, contact, 'id, phone, email, reset_sent_at');
   const now = Date.now();
-  // No account, no mobile, or a code sent in the last minute: nothing is sent, same answer.
-  if (u && u.phone && !(Number(u.reset_sent_at) > now - RESEND_SECONDS * 1000)) {
+  const canSms = bySms && u && smsNumber(u.phone);
+  const canEmail = byEmail && u && isAddress(u.email);
+  // No account, nowhere to send, or a code sent in the last minute: nothing is sent, same answer.
+  if ((canSms || canEmail) && !(Number(u.reset_sent_at) > now - RESEND_SECONDS * 1000)) {
     const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
     await db(
       'UPDATE users SET reset_code_hash = $1, reset_expires_at = $2, reset_attempts = 0, reset_sent_at = $3 WHERE id = $4',
       [codeHash(u.id, code), now + CODE_MINUTES * 60000, now, u.id],
     );
-    const sent = await sendSms('reset', u.phone, { otp: code });
-    if (sent !== 'sent') await db('UPDATE users SET reset_sent_at = NULL WHERE id = $1', [u.id]); // allow a retry
+    const mail = resetEmail(code, CODE_MINUTES);
+    const sent = await Promise.all([
+      canSms ? sendSms('reset', u.phone, { otp: code }) : '',
+      canEmail ? sendEmail(u.email, mail.subject, mail.text) : '',
+    ]);
+    if (!sent.includes('sent')) await db('UPDATE users SET reset_sent_at = NULL WHERE id = $1', [u.id]); // allow a retry
   }
   return { ok: true, minutes: CODE_MINUTES };
 }

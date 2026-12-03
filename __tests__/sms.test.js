@@ -269,3 +269,73 @@ describe('forgot password by SMS code', () => {
     expect(f.calls).toHaveLength(1);
   });
 });
+
+describe('forgot password by email (Resend)', () => {
+  const routes = { auth: require('../api/auth'), login: require('../api/admin/login'), me: require('../api/admin/me') };
+  const ADMIN_PASSWORD = 'correct horse battery staple';
+  const ENV = {
+    SESSION_SECRET: 's'.repeat(40), TAC_DB: 'memory', ADMIN_EMAIL: 'admin@tac.in', ADMIN_PASSWORD_HASH: auth.hashPassword(ADMIN_PASSWORD),
+    RESEND_API_KEY: 're_test', EMAIL_FROM: 'TAC Logistics <no-reply@tac.example>',
+  };
+  function call(handler, { method = 'POST', body, jar } = {}) {
+    const req = Readable.from(body === undefined ? [] : [JSON.stringify(body)]);
+    Object.assign(req, { method, url: '/', headers: { host: 'tac.example' }, socket: {} });
+    if (jar && jar.cookie) req.headers.cookie = jar.cookie;
+    return new Promise(resolve => {
+      const res = {
+        statusCode: 200, headers: {},
+        setHeader(k, v) { this.headers[k.toLowerCase()] = v; },
+        end(data) {
+          const set = this.headers['set-cookie'];
+          if (jar && set) jar.cookie = set.split(';')[0];
+          resolve({ status: this.statusCode, body: data ? JSON.parse(data) : null });
+        },
+      };
+      handler(req, res);
+    });
+  }
+  let saved, f;
+  beforeEach(() => {
+    saved = { ...process.env };
+    for (const k of Object.keys(process.env)) if (/^(MSG91|RESEND|EMAIL)_/.test(k)) delete process.env[k];
+    Object.assign(process.env, ENV);
+    delete process.env.DATABASE_URL;
+    delete process.env.POSTGRES_URL;
+    db.resetDb();
+    f = fakeMsg91(200, { id: 'email-1' });
+    global.__realFetch = global.fetch;
+    global.fetch = f.fetchImpl;
+  });
+  afterEach(() => { process.env = saved; global.fetch = global.__realFetch; });
+
+  test('code by email resets the password; owner can send a test email', async () => {
+    await call(routes.auth, { body: { action: 'signup', name: 'Asha', kind: 'individual', contact: 'Asha@Example.com', password: 'secret-pass-1' } });
+    let r = await call(routes.auth, { body: { action: 'forgot', contact: 'asha@example.com' } });
+    expect(r.body).toEqual({ ok: true, minutes: 10 });
+    expect(f.calls).toHaveLength(1);
+    const mail = f.calls[0];
+    expect(mail.url).toBe('https://api.resend.com/emails');
+    expect(mail.headers.authorization).toBe('Bearer re_test');
+    expect(mail.body.from).toBe(ENV.EMAIL_FROM);
+    expect(mail.body.to).toEqual(['asha@example.com']);
+    const code = mail.body.subject.match(/^(\d{6}) is your TAC password reset code$/)[1];
+    expect(mail.body.text).toContain(code);
+
+    // A phone-only account gets nothing by email (SMS is off here); same answer.
+    await call(routes.auth, { body: { action: 'signup', name: 'Ravi', kind: 'individual', contact: '98250 12345', password: 'secret-pass-1' } });
+    expect((await call(routes.auth, { body: { action: 'forgot', contact: '9825012345' } })).body.ok).toBe(true);
+    expect(f.calls).toHaveLength(1);
+
+    r = await call(routes.auth, { body: { action: 'reset', contact: 'asha@example.com', code, password: 'brand-new-pass' } });
+    expect(r.status).toBe(200);
+    expect((await call(routes.auth, { body: { action: 'login', contact: 'asha@example.com', password: 'brand-new-pass' } })).status).toBe(200);
+
+    const admin = {};
+    await call(routes.login, { jar: admin, body: { email: 'admin@tac.in', password: ADMIN_PASSWORD } });
+    expect((await call(routes.me, { method: 'GET', jar: admin })).body.email_out).toEqual({ configured: true });
+    r = await call(routes.me, { jar: admin, body: { action: 'testEmail', to: 'owner@example.com' } });
+    expect(r.body.email).toBe('sent');
+    expect(f.calls.at(-1).body.subject).toMatch(/^\[Test\] 123456/);
+    expect((await call(routes.me, { jar: admin, body: { action: 'testEmail', to: 'nope' } })).status).toBe(422);
+  });
+});

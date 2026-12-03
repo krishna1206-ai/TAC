@@ -647,7 +647,8 @@ function openAccount() {
       <div class="actions" style="margin-top:10px"><button class="btn" type="button" id="st-add">+ Add staff</button></div>
       <p class="hint">Staff can handle bookings, the schedule, drivers, clients and support. They can't delete records,
         undo payments, see Reports or manage staff. Owners can do everything. Each change in a booking's history shows who made it.</p>
-      ${smsSection()}` : ''}
+      ${smsSection()}
+      ${emailSection()}` : ''}
       <h3>Sign out</h3>
       <div class="actions"><button class="btn danger" type="button" id="ac-signout">Sign out</button></div>
     </div>`;
@@ -674,6 +675,7 @@ function openAccount() {
     $('st-add').addEventListener('click', () => openStaffForm(null));
     loadStaff();
     bindSmsForm();
+    bindEmailForm();
   }
   $('pw-cur').focus();
 }
@@ -712,6 +714,32 @@ function bindSmsForm() {
     busyButton(form, false);
     if (!r.ok) return toast(Object.values(r.data.fields || {})[0] || "Couldn't send the test SMS.");
     toast({ sent: 'Test SMS sent. Check your phone.', failed: "MSG91 didn't accept it. Check the key and template id in Vercel.", off: 'SMS is off for that message.' }[r.data.sms] || r.data.sms);
+  });
+}
+
+/* ---------------- email (owners) ---------------- */
+function emailSection() {
+  const on = ME.email_out && ME.email_out.configured;
+  return `<h3>Email to clients</h3>
+    <p class="muted">${on ? 'On: password reset codes are emailed.' : 'Off: RESEND_API_KEY and EMAIL_FROM are not set in Vercel.'}</p>
+    ${on ? `<form id="em-form" novalidate>
+      <div class="fare-row">
+        <label>Your email<input id="em-to" type="email" maxlength="120" placeholder="you@example.com"></label>
+        <button class="btn" type="submit">Send test email</button>
+      </div>
+      <p class="hint">Sends a sample reset email, to check the Resend setup.</p>
+    </form>` : ''}
+    <p class="hint">Clients who forget their password get a 6-digit code by email (and by SMS when that is on).</p>`;
+}
+function bindEmailForm() {
+  $('em-form')?.addEventListener('submit', async e => {
+    e.preventDefault();
+    const form = e.currentTarget;
+    busyButton(form, true);
+    const r = await adminCall('/api/admin/me', 'POST', { action: 'testEmail', to: $('em-to').value });
+    busyButton(form, false);
+    if (!r.ok) return toast(Object.values(r.data.fields || {})[0] || "Couldn't send the test email.");
+    toast({ sent: 'Test email sent. Check your inbox (and spam).', failed: "Resend didn't accept it. Check the key, and that EMAIL_FROM uses a domain verified in Resend.", off: 'Email is off.' }[r.data.email] || r.data.email);
   });
 }
 

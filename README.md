@@ -153,11 +153,21 @@ DLT template id, using exactly these variable names:
 - cancelled: `TAC Logistics: Your booking ##id## was cancelled by TAC. Reason: ##reason##.`
 - reset: `TAC Logistics: ##otp## is your TAC password reset code. It is valid for 10 minutes. Do not share it.`
 
-**Forgot password (clients):** Log in → Forgot password? texts a 6-digit code to the mobile
-number on the account. It works for 10 minutes and 5 tries, can be sent once a minute, and
-setting the new password signs out the client's other sessions. The answer is the same whether
-or not an account exists. Accounts with only an email can't get a code; TAC resets those from
-Admin → Clients. Without `MSG91_TEMPLATE_RESET` the page says to contact TAC.
+**Forgot password (clients):** Log in → Forgot password? sends a 6-digit code to the account's
+email (through Resend) and/or mobile (MSG91 `reset` template), whichever is set up and on the
+account. It works for 10 minutes and 5 tries, can be sent once a minute, and setting the new
+password signs out the client's other sessions. The answer is the same whether or not an account
+exists. With neither set up, the page says to contact TAC (Admin → Clients can reset it).
+
+**Email (Resend):** sign up at resend.com, add and verify your domain (Domains → Add, then the
+DNS records it shows), create an API key, and set in Vercel (Production), then redeploy:
+
+| Variable | Value |
+| --- | --- |
+| `RESEND_API_KEY` | Resend → API Keys |
+| `EMAIL_FROM` | e.g. `TAC Logistics <no-reply@your-domain.in>` (on the verified domain) |
+
+Check it in Account → Email to clients → Send test email (owners).
 
 Each variable is cut to 30 characters. Check the setup in the admin panel: Account → SMS to
 clients → Send test SMS (owners). Sending uses `https://control.msg91.com/api/v5/flow`

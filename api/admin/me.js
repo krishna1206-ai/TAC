@@ -5,10 +5,13 @@
 //         Your other sessions are signed out; this browser gets a fresh session.
 //   POST  /api/admin/me  { action: 'testSms', event, phone }  owners: send one booking SMS with sample
 //         values to a number, to check the MSG91 setup. GET includes sms: { configured, events } for owners.
+//   POST  /api/admin/me  { action: 'testEmail', to }  owners: send a sample reset email (Resend setup).
+//         GET includes email_out: { configured } for owners.
 const auth = require('../_lib/auth');
 const { route, fail, check } = require('../_lib/app');
 const adminPassword = require('../_lib/adminPassword');
 const { sendSms, smsNumber, smsStatus, EVENTS } = require('../_lib/sms');
+const { sendEmail, emailStatus, resetEmail, isAddress } = require('../_lib/email');
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -48,7 +51,15 @@ const SAMPLE = {
   reset: { otp: '123456' },
 };
 
+async function testEmail({ body }) {
+  const to = typeof body.to === 'string' ? body.to.trim().slice(0, 120) : '';
+  check({ to: isAddress(to) ? '' : 'Enter an email address' });
+  const mail = resetEmail('123456', 10);
+  return { email: await sendEmail(to, '[Test] ' + mail.subject, mail.text) };
+}
+
 async function testSms({ body }) {
+  if (body.action === 'testEmail') return testEmail({ body });
   if (body.action !== 'testSms') fail(400, 'bad_request');
   const event = Object.keys(EVENTS).includes(body.event) ? body.event : '';
   const phone = typeof body.phone === 'string' ? body.phone.slice(0, 30) : '';
@@ -62,7 +73,7 @@ module.exports = route({
     auth: 'admin',
     run: async ({ admin }) => ({
       email: admin.email, name: admin.name, role: admin.role, main: Boolean(admin.main),
-      ...(admin.role === 'owner' ? { sms: smsStatus() } : {}),
+      ...(admin.role === 'owner' ? { sms: smsStatus(), email_out: emailStatus() } : {}),
     }),
   },
   POST: { auth: 'admin', owner: true, run: testSms },
