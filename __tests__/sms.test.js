@@ -1,0 +1,158 @@
+/**
+ * Booking SMS through MSG91 (api/_lib/sms.js) with a fake MSG91, and the admin
+ * booking actions that send them.
+ *
+ * @jest-environment node
+ */
+jest.setTimeout(20000);
+
+const { Readable } = require('stream');
+const { sendSms, smsNumber, smsStatus } = require('../api/_lib/sms');
+const auth = require('../api/_lib/auth');
+const db = require('../api/_lib/db');
+
+const fakeMsg91 = (status = 200, body = { type: 'success', message: 'req-1' }) => {
+  const calls = [];
+  const fetchImpl = async (url, opts) => {
+    calls.push({ url, ...opts, body: JSON.parse(opts.body) });
+    return { ok: status < 400, status, json: async () => body };
+  };
+  return { calls, fetchImpl };
+};
+const ON = { MSG91_AUTH_KEY: 'test-key', MSG91_TEMPLATE_ACCEPTED: 'tpl-acc', MSG91_TEMPLATE_DRIVER: 'tpl-drv' };
+
+describe('sms helper', () => {
+  test('Indian mobile numbers in any common format', () => {
+    expect(smsNumber('98250 12345')).toBe('919825012345');
+    expect(smsNumber('+91 98250-12345')).toBe('919825012345');
+    expect(smsNumber('09825012345')).toBe('919825012345');
+    expect(smsNumber('919825012345')).toBe('919825012345');
+    expect(smsNumber('12345')).toBe('');
+    expect(smsNumber('5825012345')).toBe(''); // not a mobile
+    expect(smsNumber('ravi@example.com')).toBe('');
+  });
+
+  test('off until the key and that template are set; status lists names only', async () => {
+    const f = fakeMsg91();
+    expect(await sendSms('accepted', '9825012345', { id: 'X' }, { env: {}, fetchImpl: f.fetchImpl })).toBe('off');
+    expect(await sendSms('picked', '9825012345', { id: 'X' }, { env: ON, fetchImpl: f.fetchImpl })).toBe('off');
+    expect(f.calls).toHaveLength(0);
+    expect(smsStatus(ON)).toEqual({ configured: true, events: ['accepted', 'driver'] });
+    expect(smsStatus({})).toEqual({ configured: false, events: [] });
+  });
+
+  test('sends the MSG91 flow request with the template and variables', async () => {
+    const f = fakeMsg91();
+    const r = await sendSms('accepted', '+91 98250 12345', { id: 'TAC-B123456', when: 'Fri, 4 Dec, 2 – 5 PM and a very long tail' }, { env: ON, fetchImpl: f.fetchImpl });
+    expect(r).toBe('sent');
+    expect(f.calls[0].url).toBe('https://control.msg91.com/api/v5/flow');
+    expect(f.calls[0].method).toBe('POST');
+    expect(f.calls[0].headers).toMatchObject({ authkey: 'test-key', 'content-type': 'application/json' });
+    expect(f.calls[0].body).toEqual({
+      template_id: 'tpl-acc', short_url: '0',
+      recipients: [{ mobiles: '919825012345', id: 'TAC-B123456', when: 'Fri, 4 Dec, 2 – 5 PM and a ver' }], // 30 chars max
+    });
+    expect(await sendSms('accepted', 'not a phone', { id: 'X' }, { env: ON, fetchImpl: f.fetchImpl })).toBe('no_number');
+  });
+
+  test('failures are reported, never thrown, and never log the key', async () => {
+    const spy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    expect(await sendSms('accepted', '9825012345', { id: 'X' }, { env: ON, fetchImpl: fakeMsg91(401, { type: 'error', message: 'Authentication failure' }).fetchImpl })).toBe('failed');
+    expect(await sendSms('accepted', '9825012345', { id: 'X' }, { env: ON, fetchImpl: fakeMsg91(200, { type: 'error', message: 'Invalid template' }).fetchImpl })).toBe('failed');
+    expect(await sendSms('accepted', '9825012345', { id: 'X' }, { env: ON, fetchImpl: async () => { throw new Error('network'); } })).toBe('failed');
+    expect(JSON.stringify(spy.mock.calls)).not.toContain('test-key');
+    spy.mockRestore();
+  });
+});
+
+describe('booking actions text the client', () => {
+  const ADMIN_PASSWORD = 'correct horse battery staple';
+  const ENV = {
+    ADMIN_EMAIL: 'admin@tac.in', ADMIN_PASSWORD_HASH: auth.hashPassword(ADMIN_PASSWORD), SESSION_SECRET: 's'.repeat(40), TAC_DB: 'memory',
+    ...ON, MSG91_TEMPLATE_PICKED: 'tpl-pick', MSG91_TEMPLATE_DELIVERED: 'tpl-del', MSG91_TEMPLATE_CANCELLED: 'tpl-can',
+  };
+  function call(handler, { method = 'GET', body, jar, url = '/' } = {}) {
+    const req = Readable.from(body === undefined ? [] : [JSON.stringify(body)]);
+    Object.assign(req, { method, url, headers: { host: 'tac.example' }, socket: {} });
+    if (jar && jar.cookie) req.headers.cookie = jar.cookie;
+    return new Promise(resolve => {
+      const res = {
+        statusCode: 200, headers: {},
+        setHeader(k, v) { this.headers[k.toLowerCase()] = v; },
+        end(data) {
+          const set = this.headers['set-cookie'];
+          if (jar && set) jar.cookie = set.split(';')[0];
+          resolve({ status: this.statusCode, body: data ? JSON.parse(data) : null });
+        },
+      };
+      handler(req, res);
+    });
+  }
+  let saved, f;
+  beforeEach(() => {
+    saved = { ...process.env };
+    Object.assign(process.env, ENV);
+    db.resetDb();
+    f = fakeMsg91();
+    global.__realFetch = global.fetch;
+    global.fetch = f.fetchImpl;
+  });
+  afterEach(() => { process.env = saved; global.fetch = global.__realFetch; });
+
+  test('accept, driver, pickup, delivery and cancel each send one SMS; walk-ins and other steps none', async () => {
+    const routes = { auth: require('../api/auth'), bookings: require('../api/bookings'), login: require('../api/admin/login'), admin: require('../api/admin/bookings'), me: require('../api/admin/me') };
+    const admin = {};
+    await call(routes.login, { method: 'POST', jar: admin, body: { email: 'admin@tac.in', password: ADMIN_PASSWORD } });
+    const client = {};
+    await call(routes.auth, { method: 'POST', jar: client, body: { action: 'signup', name: 'Ravi', kind: 'individual', contact: '98250 12345', password: 'secret-pass-1' } });
+    const b = (await call(routes.bookings, { method: 'POST', jar: client, body: {
+      pickup: 'Ring Road, Surat', drop: 'Vapi', weightKg: 600, goods: 'Textiles', vehicleId: 'mini', dayOffset: 1, slot: '2 – 5 PM' } })).body.booking;
+    expect(f.calls).toHaveLength(0); // the client's own booking: no SMS
+    const act = body => call(routes.admin, { method: 'PATCH', jar: admin, body: { id: b.id, ...body } });
+
+    let r = await act({ action: 'accept' });
+    expect(r.body.sms).toBe('sent');
+    expect(f.calls.at(-1).body).toMatchObject({ template_id: 'tpl-acc', recipients: [{ mobiles: '919825012345', id: b.id }] });
+    r = await act({ action: 'assign', driverId: 'd1' });
+    expect(f.calls.at(-1).body.recipients[0]).toMatchObject({ driver: 'Ramesh Patel', phone: '+91 90000 00001' });
+    await act({ action: 'advance' }); // picked up
+    expect(f.calls.at(-1).body).toMatchObject({ template_id: 'tpl-pick', recipients: [{ to: 'Vapi' }] });
+    await act({ action: 'advance' }); // in transit: no SMS
+    await act({ action: 'advance' }); // out for delivery: no SMS
+    expect(f.calls).toHaveLength(3);
+    r = await act({ action: 'advance' }); // delivered
+    expect(r.body.sms).toBe('sent');
+    expect(f.calls.at(-1).body.template_id).toBe('tpl-del');
+    r = await act({ action: 'price', distanceKm: 10 });
+    expect(r.body.sms).toBeUndefined();
+
+    // Cancel by TAC (a second booking), with the reason.
+    const b2 = (await call(routes.bookings, { method: 'POST', jar: client, body: {
+      pickup: 'Ring Road, Surat', drop: 'Navsari', weightKg: 100, goods: 'Textiles', vehicleId: 'mini', dayOffset: 1, slot: '2 – 5 PM' } })).body.booking;
+    r = await call(routes.admin, { method: 'PATCH', jar: admin, body: { id: b2.id, action: 'cancel', reason: 'No vehicle available' } });
+    expect(f.calls.at(-1).body).toMatchObject({ template_id: 'tpl-can', recipients: [{ id: b2.id, reason: 'No vehicle available' }] });
+
+    // A walk-in booking made by TAC: nobody to text.
+    const n = f.calls.length;
+    const walk = await call(routes.admin, { method: 'POST', jar: admin, body: {
+      client: 'Walk In Co', pickup: 'Udhna, Surat', drop: 'Bharuch', weightKg: 100, goods: 'Textiles', vehicleId: 'mini', dayOffset: 1, slot: '2 – 5 PM' } });
+    expect(walk.body.sms).toBe('no_client');
+    expect(f.calls).toHaveLength(n);
+
+    // MSG91 down: the booking change still goes through.
+    const spy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    global.fetch = async () => { throw new Error('network'); };
+    r = await call(routes.admin, { method: 'PATCH', jar: admin, body: { id: b2.id, action: 'accept' } });
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ sms: 'failed', booking: { status: 'booked' } });
+    spy.mockRestore();
+
+    // Owner test message, and status.
+    global.fetch = f.fetchImpl;
+    expect((await call(routes.me, { jar: admin })).body.sms).toEqual({ configured: true, events: ['accepted', 'driver', 'picked', 'delivered', 'cancelled'] });
+    r = await call(routes.me, { method: 'POST', jar: admin, body: { action: 'testSms', event: 'driver', phone: '98250 99999' } });
+    expect(r.body.sms).toBe('sent');
+    expect(f.calls.at(-1).body.recipients[0].mobiles).toBe('919825099999');
+    expect((await call(routes.me, { method: 'POST', jar: admin, body: { action: 'testSms', event: 'driver', phone: '123' } })).status).toBe(422);
+  });
+});

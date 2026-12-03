@@ -3,9 +3,12 @@
 //         (main: the owner set up on Vercel, who manages staff)
 //   PATCH /api/admin/me  { currentPassword, newPassword }  change your own password.
 //         Your other sessions are signed out; this browser gets a fresh session.
+//   POST  /api/admin/me  { action: 'testSms', event, phone }  owners: send one booking SMS with sample
+//         values to a number, to check the MSG91 setup. GET includes sms: { configured, events } for owners.
 const auth = require('../_lib/auth');
 const { route, fail, check } = require('../_lib/app');
 const adminPassword = require('../_lib/adminPassword');
+const { sendSms, smsNumber, smsStatus, EVENTS } = require('../_lib/sms');
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -35,10 +38,32 @@ async function changePassword({ db, req, body, config, admin, adminPassword: own
   return [200, { email: admin.email, changed: true }, { 'Set-Cookie': auth.sessionCookie(req, token) }];
 }
 
+// Sample values for a test message, per template.
+const SAMPLE = {
+  accepted: { id: 'TAC-B123456', when: 'Fri, 4 Dec, 2 - 5 PM' },
+  driver: { id: 'TAC-B123456', driver: 'Ramesh Patel', phone: '+91 90000 00001' },
+  picked: { id: 'TAC-B123456', to: 'Vapi' },
+  delivered: { id: 'TAC-B123456' },
+  cancelled: { id: 'TAC-B123456', reason: 'No vehicle available' },
+};
+
+async function testSms({ body }) {
+  if (body.action !== 'testSms') fail(400, 'bad_request');
+  const event = Object.keys(EVENTS).includes(body.event) ? body.event : '';
+  const phone = typeof body.phone === 'string' ? body.phone.slice(0, 30) : '';
+  check({ event: event ? '' : 'Choose a message', phone: smsNumber(phone) ? '' : 'Enter an Indian mobile number' });
+  const result = await sendSms(event, phone, SAMPLE[event]);
+  return { sms: result };
+}
+
 module.exports = route({
   GET: {
     auth: 'admin',
-    run: async ({ admin }) => ({ email: admin.email, name: admin.name, role: admin.role, main: Boolean(admin.main) }),
+    run: async ({ admin }) => ({
+      email: admin.email, name: admin.name, role: admin.role, main: Boolean(admin.main),
+      ...(admin.role === 'owner' ? { sms: smsStatus() } : {}),
+    }),
   },
+  POST: { auth: 'admin', owner: true, run: testSms },
   PATCH: { auth: 'admin', run: changePassword },
 });

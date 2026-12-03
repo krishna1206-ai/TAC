@@ -11,11 +11,21 @@
 //   POST  /api/admin/bookings  { clientId | client, pickup, drop, weightKg, goods, vehicleId, date, slot, payment, helper, instructions }
 //   DELETE /api/admin/bookings?id=TAC-B123456   cancelled or delivered only; owners only
 // New history entries record the admin's name (by), shown in the panel, not to clients.
+// Accept, driver, pickup, delivery and TAC cancels text the client when SMS is set up
+// (api/_lib/sms.js); the response says how it went: sms: 'sent' | 'failed' | 'off' | 'no_number' | 'no_client'.
 // Each change only applies if the booking is still in the state the admin saw
 // (status, step and driver); otherwise 409 "changed" and the panel reloads.
 const { route, fail, str, check } = require('../_lib/app');
 const { SELECT, forAdmin, parseHistory, stage, NEXT, tripFields, insertBooking, fareFor, rupees, cancelReason } = require('../_lib/bookings');
 const { PAYMENTS, CANCEL_REASONS_TAC } = require('../_lib/catalog');
+const { sendSms } = require('../_lib/sms');
+
+/** Texts the booking's client (registered clients only); returns the SMS result. */
+async function smsClient(db, userId, event, vars) {
+  if (!userId) return 'no_client';
+  const [u] = await db('SELECT phone, login FROM users WHERE id = $1', [userId]);
+  return u ? sendSms(event, u.phone || u.login, vars) : 'no_client';
+}
 
 const ACTIVE = "b.status NOT IN ('delivered', 'cancelled')";
 
@@ -33,8 +43,10 @@ async function change({ db, body, admin }) {
   const now = Date.now();
   const set = {};
   let extra = ''; // more WHERE conditions for this change
+  let sms = null; // [event, vars] to text the client after saving
 
   if (body.action === 'accept') {
+    sms = ['accepted', { id, when: r.eta }];
     if (st === 'new') {
       set.accepted_at = now;
       extra = ' AND accepted_at IS NULL'; // never accepted twice
@@ -62,6 +74,7 @@ async function change({ db, body, admin }) {
       history.push({ at: now, text: 'Accepted by TAC' });
     }
     history.push({ at: now, text: `Driver assigned: ${d.name} (${d.plate})` });
+    sms = ['driver', { id, driver: d.name, phone: d.phone }];
   } else if (body.action === 'advance') {
     const next = NEXT[st];
     if (!next) fail(409, 'cannot_advance', { message: st === 'new' ? 'Assign a driver first.' : 'This trip is finished.' });
@@ -71,6 +84,8 @@ async function change({ db, body, admin }) {
       set.eta = 'Delivered ' + new Date(now).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' });
     }
     history.push({ at: now, text: next.text });
+    if (next.status === 'transit' && next.step === 0) sms = ['picked', { id, to: r.to_addr }];
+    if (next.status === 'delivered') sms = ['delivered', { id }];
   } else if (body.action === 'price') {
     // Final fare from the actual distance. The fare defaults to the rate card; TAC can change it (e.g. a discount).
     if (r.status === 'cancelled') fail(409, 'cannot_price', { message: 'This booking was cancelled.' });
@@ -109,6 +124,7 @@ async function change({ db, body, admin }) {
     set.driver_id = null;
     set.cancel_reason = reason;
     history.push({ at: now, text: `Cancelled by TAC: ${reason}` });
+    sms = ['cancelled', { id, reason }];
   } else if (body.action === 'edit') {
     // Trip details can change until pickup. The old date is kept if not changed.
     if (r.status !== 'booked') fail(409, 'cannot_edit', { message: 'Details can only be changed before pickup.' });
@@ -145,7 +161,8 @@ async function change({ db, body, admin }) {
     params,
   );
   if (!done.length) fail(409, 'changed', { message: 'This booking was just changed. Showing the latest.' });
-  return { booking: forAdmin(await one(db, id)) };
+  const booking = forAdmin(await one(db, id));
+  return sms ? { booking, sms: await smsClient(db, r.user_id, ...sms) } : { booking };
 }
 
 /** New booking made by TAC: for a registered client (they see it in their app) or a walk-in. */
@@ -164,7 +181,8 @@ async function create({ db, body, admin }) {
   }
   // TAC made it, so it is accepted straight away.
   const id = await insertBooking(db, { userId, client, trip, instructions: str(body, 'instructions', 300), text: 'Booked by TAC', accepted: true, by: admin.name });
-  return [201, { booking: forAdmin(await one(db, id)) }];
+  const booking = forAdmin(await one(db, id));
+  return [201, { booking, sms: await smsClient(db, userId, 'accepted', { id, when: booking.eta }) }];
 }
 
 /** Permanently delete a finished or cancelled booking. Active ones must be cancelled first. */

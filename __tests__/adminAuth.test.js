@@ -178,7 +178,7 @@ describe('endpoints', () => {
     r = await change(here, { currentPassword: PASSWORD, newPassword: 'a brand new password' });
     expect(r.status).toBe(200);
     const fresh = cookieFrom(r);
-    expect((await call(me, { headers: { cookie: fresh } })).body).toEqual({ email: 'admin@tac.in', name: 'Owner', role: 'owner', main: true });
+    expect((await call(me, { headers: { cookie: fresh } })).body).toMatchObject({ email: 'admin@tac.in', name: 'Owner', role: 'owner', main: true });
     expect((await call(me, { headers: { cookie: other } })).status).toBe(401); // signed out
     expect((await call(me, { headers: { cookie: here } })).status).toBe(401); // the old cookie too
 

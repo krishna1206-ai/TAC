@@ -128,6 +128,33 @@ The new one is stored in the database (`settings` table) and signs out other adm
 sessions. It applies only while `ADMIN_PASSWORD_HASH` is unchanged, so running the setup
 script again (and redeploying) is the way back in after a forgotten password.
 
+**SMS to clients (MSG91):** when TAC accepts a booking, assigns a driver, picks it up,
+delivers it or cancels it, the client gets an SMS, if their account has an Indian mobile number.
+It is off until these Vercel environment variables are set (Production), then redeploy:
+
+| Variable | Value |
+| --- | --- |
+| `MSG91_AUTH_KEY` | MSG91 → API → Auth key |
+| `MSG91_TEMPLATE_ACCEPTED` | MSG91 template id for "accepted" (below) |
+| `MSG91_TEMPLATE_DRIVER` | … "driver assigned" |
+| `MSG91_TEMPLATE_PICKED` | … "picked up" |
+| `MSG91_TEMPLATE_DELIVERED` | … "delivered" |
+| `MSG91_TEMPLATE_CANCELLED` | … "cancelled" |
+
+A message whose template id is missing is skipped. Register each text on the DLT portal
+(with `{#var#}` for each `##name##`), then add it in MSG91 → SMS → Templates with the
+DLT template id, using exactly these variable names:
+
+- accepted: `TAC Logistics: Your booking ##id## is accepted. Pickup: ##when##.`
+- driver: `TAC Logistics: Driver ##driver## (##phone##) will pick up your booking ##id##.`
+- picked: `TAC Logistics: Your booking ##id## has been picked up and is on the way to ##to##.`
+- delivered: `TAC Logistics: Your booking ##id## has been delivered. Thank you for choosing TAC.`
+- cancelled: `TAC Logistics: Your booking ##id## was cancelled by TAC. Reason: ##reason##.`
+
+Each variable is cut to 30 characters. Check the setup in the admin panel: Account → SMS to
+clients → Send test SMS (owners). Sending uses `https://control.msg91.com/api/v5/flow`
+(`MSG91_API_URL` overrides it).
+
 **Staff accounts:** the owner (`ADMIN_EMAIL`) adds staff under Account → Staff (`staff` table,
 `/api/admin/staff`). Staff sign in on the same page with their email. Role **Staff** handles the
 daily work; deleting records, undoing payments, Reports and managing staff are for role

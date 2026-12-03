@@ -640,7 +640,8 @@ function openAccount() {
       <div id="st-list"><p class="muted">Loading…</p></div>
       <div class="actions" style="margin-top:10px"><button class="btn" type="button" id="st-add">+ Add staff</button></div>
       <p class="hint">Staff can handle bookings, the schedule, drivers, clients and support. They can't delete records,
-        undo payments, see Reports or manage staff. Owners can do everything. Each change in a booking's history shows who made it.</p>` : ''}
+        undo payments, see Reports or manage staff. Owners can do everything. Each change in a booking's history shows who made it.</p>
+      ${smsSection()}` : ''}
       <h3>Sign out</h3>
       <div class="actions"><button class="btn danger" type="button" id="ac-signout">Sign out</button></div>
     </div>`;
@@ -666,8 +667,46 @@ function openAccount() {
   if (isOwner()) {
     $('st-add').addEventListener('click', () => openStaffForm(null));
     loadStaff();
+    bindSmsForm();
   }
   $('pw-cur').focus();
+}
+
+/** " · SMS sent to the client" etc., from the server's sms result (nothing when SMS is off). */
+const smsNote = s => ({
+  sent: ' · SMS sent to the client',
+  failed: " · SMS couldn't be sent",
+  no_number: ' · no mobile number for SMS',
+}[s] || '');
+
+/* ---------------- SMS (owners) ---------------- */
+const SMS_EVENTS = { accepted: 'Booking accepted', driver: 'Driver assigned', picked: 'Picked up', delivered: 'Delivered', cancelled: 'Cancelled by TAC' };
+function smsSection() {
+  const s = ME.sms || { configured: false, events: [] };
+  const status = !s.configured ? 'Off: MSG91_AUTH_KEY is not set in Vercel.'
+    : s.events.length ? `On for: ${s.events.map(e => SMS_EVENTS[e]).join(', ')}.` : 'Key set, but no template ids yet.';
+  return `<h3>SMS to clients</h3>
+    <p class="muted">${esc(status)}</p>
+    ${s.events.length ? `<form id="sms-form" novalidate>
+      <div class="fare-row">
+        <label>Message<select id="sms-event">${options(s.events, s.events[0], e => SMS_EVENTS[e])}</select></label>
+        <label>Your mobile<input id="sms-phone" inputmode="tel" maxlength="20" placeholder="98250 12345"></label>
+        <button class="btn" type="submit">Send test SMS</button>
+      </div>
+      <p class="hint">Sends that message with sample values, to check the MSG91 setup.</p>
+    </form>` : ''}
+    <p class="hint">Clients get an SMS when TAC accepts their booking, assigns a driver, picks up, delivers or cancels it, if their account has an Indian mobile number.</p>`;
+}
+function bindSmsForm() {
+  $('sms-form')?.addEventListener('submit', async e => {
+    e.preventDefault();
+    const form = e.currentTarget;
+    busyButton(form, true);
+    const r = await adminCall('/api/admin/me', 'POST', { action: 'testSms', event: $('sms-event').value, phone: $('sms-phone').value });
+    busyButton(form, false);
+    if (!r.ok) return toast(Object.values(r.data.fields || {})[0] || "Couldn't send the test SMS.");
+    toast({ sent: 'Test SMS sent. Check your phone.', failed: "MSG91 didn't accept it. Check the key and template id in Vercel.", off: 'SMS is off for that message.' }[r.data.sms] || r.data.sms);
+  });
 }
 
 /* ---------------- staff accounts (owners) ---------------- */
@@ -1219,7 +1258,7 @@ function openDrawer(id) {
     if (r.status === 401) return showLogin('Your session has ended. Please sign in again.');
     if (r.ok) {
       putBooking(withLabels(r.data.booking));
-      toast(`${id}: ${done}`);
+      toast(`${id}: ${done}` + smsNote(r.data.sms));
     } else {
       toast(r.data.message || Object.values(r.data.fields || {})[0] || "Couldn't update the booking.");
       await loadData();
@@ -1422,7 +1461,7 @@ function openBookingForm(id, presetClientId) {
     if (b) putBooking(saved); else setBookings([saved, ...BOOKINGS]);
     await loadData(); // client booking counts
     renderAll(saved.id);
-    toast(b ? `${saved.id} updated` : `${saved.id} created for ${saved.client}`);
+    toast((b ? `${saved.id} updated` : `${saved.id} created for ${saved.client}`) + smsNote(r.data.sms));
     openDrawer(saved.id);
   });
   ($('bf-client-id') || $('bf-client') || $('bf-pickup')).focus();
