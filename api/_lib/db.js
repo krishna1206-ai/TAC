@@ -1,10 +1,11 @@
-// Database access for the Vercel functions. No npm packages needed:
+// Database access for the Vercel functions.
 //
-//  * On Vercel: Neon Postgres over HTTPS (the same protocol as Neon's own
-//    serverless driver). Set DATABASE_URL (Vercel adds it when you create a
-//    Neon database under Storage and connect it to the project).
-//  * Locally (no DATABASE_URL): Node's built-in SQLite, in .data/tac.db, or in
-//    memory when TAC_DB=memory (tests).
+//  * On Vercel: Postgres. The connection string comes from DATABASE_URL or
+//    POSTGRES_URL (Supabase's Vercel integration adds POSTGRES_URL).
+//      - Supabase or any Postgres: the standard "pg" driver (api/package.json).
+//      - Neon (*.neon.tech): Neon's SQL-over-HTTPS endpoint, no driver needed.
+//  * Locally (no connection string): Node's built-in SQLite, in .data/tac.db,
+//    or in memory when TAC_DB=memory (tests).
 //
 // Write SQL once, Postgres-style with $1, $2 … placeholders, using only what
 // both databases support: TEXT, INTEGER, BIGINT, ON CONFLICT, RETURNING.
@@ -13,13 +14,24 @@
 const fs = require('fs');
 const path = require('path');
 
-const dbUrl = (env = process.env) => (env.DATABASE_URL || env.POSTGRES_URL || '').trim();
+/** Name of the setting holding the connection string (also accepts a custom prefix, e.g. TAC_POSTGRES_URL). */
+function dbVar(env = process.env) {
+  if ((env.DATABASE_URL || '').trim()) return 'DATABASE_URL';
+  if ((env.POSTGRES_URL || '').trim()) return 'POSTGRES_URL';
+  return Object.keys(env).sort().find(k => /_(DATABASE_URL|POSTGRES_URL)$/.test(k) && (env[k] || '').trim()) || null;
+}
+const dbUrl = (env = process.env) => (dbVar(env) ? env[dbVar(env)].trim() : '');
 
 /** Why the database can't be used, by name only (never values). */
 function dbProblems(env = process.env) {
-  const url = dbUrl(env);
-  if (!url) return env.VERCEL ? ['DATABASE_URL is missing (create a Neon database in Vercel → Storage and connect it)'] : [];
-  if (!/^postgres(ql)?:\/\//.test(url)) return ['DATABASE_URL is not a postgres:// connection string'];
+  const name = dbVar(env);
+  if (!name) {
+    return env.VERCEL
+      ? ['No database connected: POSTGRES_URL is missing (connect Supabase in Vercel → Storage, or add the Supabase connection string as POSTGRES_URL), then redeploy']
+      : [];
+  }
+  if (!/^postgres(ql)?:\/\//.test(env[name].trim())) return [`${name} is not a postgres:// connection string`];
+  if (/\[YOUR-PASSWORD\]/i.test(env[name])) return [`${name} still contains [YOUR-PASSWORD]; put the database password in its place`];
   return [];
 }
 
@@ -69,6 +81,34 @@ function neon(url) {
   };
 }
 
+/* ---------------- Supabase / any Postgres (pg driver) ---------------- */
+
+/** Connection settings for pg: SSL on (except localhost), and sslmode left out of the URL. */
+function pgConfig(url) {
+  const u = new URL(url);
+  const local = ['localhost', '127.0.0.1', '::1'].includes(u.hostname);
+  // pg treats sslmode=require as "verify against the system CAs", which Supabase's
+  // own certificate authority fails. Connect with TLS and skip that CA check instead.
+  for (const p of ['sslmode', 'sslrootcert', 'sslcert', 'sslkey', 'supa', 'pgbouncer']) u.searchParams.delete(p);
+  return {
+    connectionString: u.toString(),
+    ssl: local ? false : { rejectUnauthorized: false },
+    max: 3, // a few connections per warm function instance
+    idleTimeoutMillis: 10000,
+    connectionTimeoutMillis: 10000,
+  };
+}
+
+function postgres(url) {
+  // Loaded only when used, so local development and tests don't need it.
+  const { Pool } = require('pg');
+  const pool = new Pool(pgConfig(url));
+  pool.on('error', e => console.error('Postgres pool error:', e.message)); // a dropped idle connection
+  const query = async (sql, params = []) => (await pool.query(sql, params.map(p => (p === undefined ? null : p)))).rows;
+  query.kind = 'pg';
+  return query;
+}
+
 /* ---------------- local SQLite ---------------- */
 
 function sqlite(file) {
@@ -76,7 +116,7 @@ function sqlite(file) {
   const { DatabaseSync } = process.getBuiltinModule('node:sqlite');
   if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
   const db = new DatabaseSync(file);
-  return async function query(sql, params = []) {
+  const query = async function (sql, params = []) {
     // $1 -> ?1 (SQLite's numbered parameters); booleans -> 0/1.
     const stmt = db.prepare(sql.replace(/\$(\d+)/g, '?$1'));
     const args = params.map(p => (p === undefined ? null : typeof p === 'boolean' ? Number(p) : p));
@@ -88,6 +128,8 @@ function sqlite(file) {
       throw e;
     }
   };
+  query.kind = 'sqlite';
+  return query;
 }
 
 /* ---------------- schema ---------------- */
@@ -171,8 +213,16 @@ const STARTER_DRIVERS = [
   ['d6', 'Manoj Kumar', '+91 90000 00006', 'container32', 'GJ 06 JK 9090', 98],
 ];
 
+const TABLES = ['users', 'addresses', 'drivers', 'bookings', 'tickets'];
+
 async function migrate(query) {
   for (const sql of SCHEMA) await query(sql);
+  if (query.kind !== 'sqlite') {
+    // Supabase serves tables in "public" through its REST API using the public
+    // anon key. Row Level Security with no policies blocks all of that; this
+    // server connects as the table owner, which RLS doesn't apply to.
+    for (const t of TABLES) await query(`ALTER TABLE ${t} ENABLE ROW LEVEL SECURITY`);
+  }
   const [{ n }] = await query('SELECT COUNT(*) AS n FROM drivers');
   if (Number(n) === 0) {
     const now = Date.now();
@@ -200,7 +250,7 @@ async function getDb() {
     }
     const url = dbUrl();
     current = url
-      ? neon(url)
+      ? /\.neon\.tech$/i.test(new URL(url).hostname) ? neon(url) : postgres(url)
       : sqlite(process.env.TAC_DB === 'memory' ? ':memory:' : process.env.TAC_DB || path.join(__dirname, '..', '..', '.data', 'tac.db'));
     ready = migrate(current).catch(e => {
       ready = null; // try again on the next request
@@ -220,4 +270,4 @@ function resetDb() {
 /** "a1b2c3…": random id with a prefix. */
 const newId = prefix => prefix + require('crypto').randomBytes(9).toString('base64url');
 
-module.exports = { getDb, resetDb, dbProblems, newId, parseValue, STARTER_DRIVERS };
+module.exports = { getDb, resetDb, dbProblems, dbVar, pgConfig, newId, parseValue, STARTER_DRIVERS };

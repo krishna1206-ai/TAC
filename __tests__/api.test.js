@@ -274,7 +274,7 @@ describe('support and setup', () => {
     process.env.VERCEL = '1';
     const r = await signup({});
     expect(r.status).toBe(503);
-    expect(r.body.problems.join(' ')).toMatch(/DATABASE_URL is missing/);
+    expect(r.body.problems.join(' ')).toMatch(/POSTGRES_URL is missing/);
   });
 
   test('cross-site writes are refused', async () => {

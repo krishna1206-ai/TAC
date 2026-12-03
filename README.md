@@ -110,9 +110,13 @@ The website (`web/`) talks to the API in `api/`, which Vercel runs as serverless
 | `GET/PATCH /api/admin/bookings` | All bookings: assign a driver, next status, cancel |
 | `GET/POST/PATCH/DELETE /api/admin/drivers` | Add, edit and remove drivers |
 
-**Database.** On Vercel, the data is stored in Neon Postgres. In the Vercel project, open
-**Storage → Create Database → Neon**, connect it to the project, and redeploy. That adds
-`DATABASE_URL`. The tables are created automatically on first use. No npm packages are needed.
+**Database: Supabase (Postgres).** In the Vercel project, open **Storage**, connect
+**Supabase** to the project (Production), and redeploy. That adds `POSTGRES_URL`. Without
+the integration, add the Supabase connection string yourself as `POSTGRES_URL`:
+Supabase → **Connect** → Transaction pooler, port 6543, with your database password.
+The tables are created automatically on first use, with Row Level Security turned on so
+Supabase's public REST API can't read them. The server uses the `pg` driver from
+`api/package.json`, which Vercel installs. `DATABASE_URL` and Neon also work.
 
 **Other settings** (Vercel → Settings → Environment Variables): `ADMIN_EMAIL`,
 `ADMIN_PASSWORD_HASH` and `SESSION_SECRET`. To set them, run `node scripts/setup-admin-on-vercel.js`.

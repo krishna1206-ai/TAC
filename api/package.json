@@ -1,0 +1,8 @@
+{
+  "name": "tac-api",
+  "private": true,
+  "description": "Server-only dependencies for the Vercel functions in /api (installed by vercel.json's installCommand). The phone app does not use these.",
+  "dependencies": {
+    "pg": "8.13.1"
+  }
+}
