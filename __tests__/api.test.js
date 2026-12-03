@@ -184,7 +184,7 @@ describe('bookings, end to end', () => {
     expect(mine.driver).toEqual({ name: 'Ramesh Patel', plate: 'GJ 05 AB 1234', phone: '+91 90000 00001' });
     expect((await call(routes.bookings, { method: 'PATCH', jar: client, body: { id: b.id, action: 'rate', stars: 5 } })).status).toBe(409);
 
-    for (const expected of [['transit', 0], ['transit', 1], ['out', 2], ['delivered', 3]]) {
+    for (const expected of [['transit', 0], ['transit', 1], ['transit', 2], ['out', 3], ['delivered', 4]]) {
       const r = await call(routes.adminBookings, { method: 'PATCH', jar: admin, body: { id: b.id, action: 'advance' } });
       expect([r.body.booking.status, r.body.booking.step]).toEqual(expected);
     }
@@ -192,7 +192,7 @@ describe('bookings, end to end', () => {
 
     mine = (await call(routes.bookings, { jar: client })).body.bookings.find(x => x.id === b.id);
     expect(mine.progress).toBe(1);
-    expect(mine.history.map(h => h.text)).toEqual(['Booked by client', 'Accepted by TAC', 'Driver assigned: Ramesh Patel (GJ 05 AB 1234)', 'Picked up', 'In transit', 'Out for delivery', 'Delivered']);
+    expect(mine.history.map(h => h.text)).toEqual(['Booked by client', 'Accepted by TAC', 'Driver assigned: Ramesh Patel (GJ 05 AB 1234)', 'Picked up', 'Reached city', 'Reached center', 'Out for delivery', 'Delivered']);
 
     const rated = await call(routes.bookings, { method: 'PATCH', jar: client, body: { id: b.id, action: 'rate', stars: 4, comment: 'On time' } });
     expect(rated.body.booking.rating).toEqual({ stars: 4, comment: 'On time' });

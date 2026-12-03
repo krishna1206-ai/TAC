@@ -117,7 +117,8 @@ describe('booking actions text the client', () => {
     expect(f.calls.at(-1).body.recipients[0]).toMatchObject({ driver: 'Ramesh Patel', phone: '+91 90000 00001' });
     await act({ action: 'advance' }); // picked up
     expect(f.calls.at(-1).body).toMatchObject({ template_id: 'tpl-pick', recipients: [{ to: 'Vapi' }] });
-    await act({ action: 'advance' }); // in transit: no SMS
+    await act({ action: 'advance' }); // reached city: no SMS
+    await act({ action: 'advance' }); // reached center: no SMS
     await act({ action: 'advance' }); // out for delivery: no SMS
     expect(f.calls).toHaveLength(3);
     r = await act({ action: 'advance' }); // delivered

@@ -19,7 +19,7 @@ const ADDRESS_LABELS = ['Home', 'Shop', 'Warehouse', 'Office', 'Other'];
 
 const fmtKg = kg => (kg >= 1000 ? kg / 1000 + ' t' : kg + ' kg');
 // Shown on the client's Track screen for each step.
-const PROGRESS = { '-1': 0, 0: 0.1, 1: 0.5, 2: 0.85, 3: 1 };
+const PROGRESS = { '-1': 0, 0: 0.1, 1: 0.4, 2: 0.65, 3: 0.85, 4: 1 };
 
 const isEmail = v => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
 const isPhone = v => /^\+?[\d\s-]{10,15}$/.test(v);

@@ -532,10 +532,10 @@
 </main>
 
 <script>
-  const STEPS = ['Picked up', 'In transit', 'Out for delivery', 'Delivered'];
+  const STEPS = ['Picked up', 'Reached city', 'Reached center', 'Out for delivery', 'Delivered']; // shipment steps 0-4
   const CANCEL_REASONS = ['Plans changed', 'Booked by mistake', 'Found another vehicle', 'Price too high', 'Other']; // same as the server
-  const LABEL = { booked: 'Booked', waiting: 'Waiting for TAC', accepted: 'Accepted', out: 'Out for delivery', transit: 'In transit', delivered: 'Delivered', cancelled: 'Cancelled' };
-  const COLOR = { booked: '#B98CFF', waiting: '#FFB547', accepted: '#B98CFF', out: '#FF7A2F', transit: '#5B8CFF', delivered: '#3DD68C', cancelled: '#8A93A8' };
+  const LABEL = { booked: 'Booked', waiting: 'Waiting for TAC', accepted: 'Accepted', out: 'Out for delivery', transit: 'In transit', picked: 'Picked up', city: 'Reached city', center: 'Reached center', delivered: 'Delivered', cancelled: 'Cancelled' };
+  const COLOR = { booked: '#B98CFF', waiting: '#FFB547', accepted: '#B98CFF', out: '#FF7A2F', transit: '#5B8CFF', picked: '#5B8CFF', city: '#5B8CFF', center: '#5B8CFF', delivered: '#3DD68C', cancelled: '#8A93A8' };
   const isActive = s => s.status !== 'delivered' && s.status !== 'cancelled';
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -583,7 +583,8 @@
 
   // ---------- shared pieces ----------
   // A booking waits for TAC to accept it; then it shows as Accepted until pickup.
-  const chipKey = s => s.status !== 'booked' ? s.status : s.acceptedAt ? 'accepted' : 'waiting';
+  const chipKey = s => s.status === 'transit' ? ['picked', 'city', 'center'][s.step] || 'transit'
+    : s.status !== 'booked' ? s.status : s.acceptedAt ? 'accepted' : 'waiting';
   const chipHTML = st => `<span class="chip" style="color:${COLOR[st]};border-color:${COLOR[st]}55;background:${COLOR[st]}1A">${LABEL[st]}</span>`;
   const etaText = s => s.status === 'delivered' ? s.eta : (s.status === 'booked' ? 'Pickup ' : 'ETA ') + s.eta;
 
@@ -731,6 +732,8 @@
     if (t.startsWith('Driver assigned')) return { ...n, title: 'Driver assigned', body: `${s.id}: ${t.replace('Driver assigned: ', '')} will pick up your goods.` };
     if (t === 'Picked up') return { ...n, title: 'Picked up', body: `${s.id} was picked up from ${s.from}.` };
     if (t === 'In transit') return { ...n, title: 'On the way', body: `${s.id} is on its way to ${s.to}.` };
+    if (t === 'Reached city') return { ...n, title: 'Reached the city', body: `${s.id} has reached ${s.to}.` };
+    if (t === 'Reached center') return { ...n, title: 'At the TAC center', body: `${s.id} is at our center for ${s.to}. Out for delivery soon.` };
     if (t === 'Out for delivery') return { ...n, title: 'Out for delivery', body: `${s.id} is nearly at ${s.to}.` };
     if (t === 'Delivered') return { ...n, title: 'Delivered', body: `${s.id} was delivered to ${s.to}. Tap to rate it.` };
     if (/^Fare (set|changed): /.test(t)) {
@@ -810,12 +813,15 @@
       return;
     }
     const mine = !!s.vehicleId; // a vehicle this user booked (vs. a shipment sent to them)
-    // Index 0 is "Booked", so event i corresponds to shipment step i - 1.
+    // Booked, Accepted, then shipment steps 0-4: event i is reached when i <= pos.
+    const pos = s.status === 'booked' ? (s.acceptedAt || s.driver ? 1 : 0) : s.step + 2;
     const events = [
       ['Booked', mine ? `You booked a ${s.sender.replace(/ booking$/, '').toLowerCase()}` : 'Vehicle booked by sender'],
+      ['Accepted', s.driver ? `Driver ${s.driver.name} · ${s.driver.plate}` : pos >= 1 ? 'TAC accepted your booking' : 'Waiting for TAC to accept'],
       ['Picked up', mine ? s.from : `${s.sender}, ${s.from}`],
-      ['In transit', s.driver ? `With ${s.driver.name} · ${s.driver.plate}` : `On the way by ${s.mode.toLowerCase()}`],
-      ['Out for delivery', mine ? `Nearing ${s.to}` : `Local hub, ${s.to}`],
+      ['Reached city', s.to],
+      ['Reached center', `TAC center for ${s.to}`],
+      ['Out for delivery', s.driver ? `With ${s.driver.name} · ${s.driver.phone}` : `Nearing ${s.to}`],
       ['Delivered', mine ? s.to : `Your address, ${s.to}`],
     ];
     if (s.status === 'cancelled') {
@@ -852,8 +858,8 @@
       ${s.status === 'delivered' ? rateHTML(s) : ''}
       <h2 class="section">Journey</h2>
       ${events.map(([t, p], i) => `
-        <div class="event ${i - 1 <= s.step ? 'done' : ''} ${i - 1 === s.step && isActive(s) ? 'current' : ''}">
-          <div class="rail"><span class="dot"></span>${i < events.length - 1 ? `<span class="line ${i <= s.step ? 'done' : ''}"></span>` : ''}</div>
+        <div class="event ${i <= pos ? 'done' : ''} ${i === pos && isActive(s) ? 'current' : ''}">
+          <div class="rail"><span class="dot"></span>${i < events.length - 1 ? `<span class="line ${i < pos ? 'done' : ''}"></span>` : ''}</div>
           <div class="ev"><strong>${t}</strong><span>${esc(p)}</span></div>
         </div>`).join('')}`;
     animateTrack(out, s);

@@ -166,7 +166,8 @@ async function insertBooking(db, { userId, client, trip, instructions, text, acc
  */
 function stage(b) {
   if (b.status === 'cancelled' || b.status === 'delivered' || b.status === 'out') return b.status;
-  if (b.status === 'transit') return Number(b.step) === 0 ? 'picked' : 'transit';
+  // transit: step 0 picked up, 1 reached the city ("transit"), 2 reached the TAC center
+  if (b.status === 'transit') return ['picked', 'transit', 'center'][Number(b.step)] || 'transit';
   if (b.driver_id || b.driverId) return 'assigned';
   return b.accepted_at || b.acceptedAt ? 'accepted' : 'new';
 }
@@ -175,9 +176,10 @@ const isActiveStatus = s => s !== 'delivered' && s !== 'cancelled';
 // Next step an admin can apply from each stage.
 const NEXT = {
   assigned: { status: 'transit', step: 0, text: 'Picked up' },
-  picked: { status: 'transit', step: 1, text: 'In transit' },
-  transit: { status: 'out', step: 2, text: 'Out for delivery' },
-  out: { status: 'delivered', step: 3, text: 'Delivered' },
+  picked: { status: 'transit', step: 1, text: 'Reached city' },
+  transit: { status: 'transit', step: 2, text: 'Reached center' },
+  center: { status: 'out', step: 3, text: 'Out for delivery' },
+  out: { status: 'delivered', step: 4, text: 'Delivered' },
 };
 
 module.exports = {

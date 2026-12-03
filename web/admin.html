@@ -482,7 +482,8 @@ const STAGES = [
   { key: 'accepted', label: 'Accepted', color: '--success' },
   { key: 'assigned', label: 'Driver assigned', color: '--violet' },
   { key: 'picked', label: 'Picked up', color: '--blue' },
-  { key: 'transit', label: 'In transit', color: '--blue' },
+  { key: 'transit', label: 'Reached city', color: '--blue' },
+  { key: 'center', label: 'Reached center', color: '--blue' },
   { key: 'out', label: 'Out for delivery', color: '--amber' },
   { key: 'delivered', label: 'Delivered', color: '--success' },
   { key: 'cancelled', label: 'Cancelled', color: '--grey' },
@@ -491,7 +492,7 @@ function stage(b) {
   if (b.status === 'cancelled') return 'cancelled';
   if (b.status === 'delivered') return 'delivered';
   if (b.status === 'out') return 'out';
-  if (b.status === 'transit') return b.step === 0 ? 'picked' : 'transit';
+  if (b.status === 'transit') return ['picked', 'transit', 'center'][b.step] || 'transit';
   if (b.driverId) return 'assigned';
   return b.acceptedAt ? 'accepted' : 'new'; // new = waiting for TAC to accept or cancel
 }
@@ -502,9 +503,10 @@ const pill = b => { const s = stageInfo(stage(b)); return `<span class="pill" st
 // The next status step an admin can apply.
 const NEXT = {
   assigned: { label: 'Mark picked up', apply: b => ({ status: 'transit', step: 0 }), text: 'Picked up' },
-  picked: { label: 'Mark in transit', apply: b => ({ status: 'transit', step: 1 }), text: 'In transit' },
-  transit: { label: 'Mark out for delivery', apply: b => ({ status: 'out', step: 2 }), text: 'Out for delivery' },
-  out: { label: 'Mark delivered', apply: b => ({ status: 'delivered', step: 3, eta: 'Delivered ' + new Date().toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' }) }), text: 'Delivered' },
+  picked: { label: 'Mark reached city', apply: b => ({ status: 'transit', step: 1 }), text: 'Reached city' },
+  transit: { label: 'Mark reached center', apply: b => ({ status: 'transit', step: 2 }), text: 'Reached center' },
+  center: { label: 'Mark out for delivery', apply: b => ({ status: 'out', step: 3 }), text: 'Out for delivery' },
+  out: { label: 'Mark delivered', apply: b => ({ status: 'delivered', step: 4, eta: 'Delivered ' + new Date().toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' }) }), text: 'Delivered' },
 };
 
 /* ---------------- helpers ---------------- */
@@ -878,7 +880,7 @@ function renderOverview() {
 /* ---------------- bookings ---------------- */
 const FILTERS = [
   ['all', 'All', () => true], ['new', 'New', b => stage(b) === 'new'], ['accepted', 'Accepted', b => stage(b) === 'accepted'], ['assigned', 'Assigned', b => stage(b) === 'assigned'],
-  ['road', 'On the road', b => ['picked', 'transit', 'out'].includes(stage(b))], ['delivered', 'Delivered', b => stage(b) === 'delivered'],
+  ['road', 'On the road', b => ['picked', 'transit', 'center', 'out'].includes(stage(b))], ['delivered', 'Delivered', b => stage(b) === 'delivered'],
   ['cancelled', 'Cancelled', b => stage(b) === 'cancelled'], ['collect', 'To collect', toCollect],
 ];
 let filter = 'all';

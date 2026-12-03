@@ -260,6 +260,10 @@ async function addColumn(query, table, column, type) {
 async function migrate(query) {
   for (const sql of SCHEMA) await query(sql);
   for (const [t, c, type] of ADDED_COLUMNS) await addColumn(query, t, c, type);
+  // Dec 2026: "Reached center" became step 2, so out for delivery moved to 3 and delivered to 4.
+  // Matching on status keeps this safe to run on every start.
+  await query("UPDATE bookings SET step = 4 WHERE status = 'delivered' AND step = 3");
+  await query("UPDATE bookings SET step = 3 WHERE status = 'out' AND step = 2");
   if (query.kind !== 'sqlite') {
     // Supabase serves tables in "public" through its REST API using the public
     // anon key. Row Level Security with no policies blocks all of that; this
