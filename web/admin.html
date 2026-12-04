@@ -150,6 +150,9 @@
   .fare-row label { flex:1; min-width:0; display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--muted); }
   .fare-row input, .fare-row select { height:40px; border-radius:12px; border:1px solid var(--ring); background:var(--field); color:inherit; font:inherit; padding:0 10px; outline:0; width:100%; }
   .fare-row input:focus, .fare-row select:focus { border-color:var(--orange); }
+  .fare-row label[hidden] { display:none; }
+  #cp-row { flex-wrap:wrap; }
+  #cp-row label { flex:1 1 140px; }
   .fare-row input[aria-invalid="true"] { border-color:var(--error); }
   .paid-box { display:flex; align-items:center; gap:12px; flex-wrap:wrap; padding:12px 14px; border:1px solid color-mix(in srgb, var(--success) 40%, transparent); border-radius:14px; background:color-mix(in srgb, var(--success) 8%, transparent); }
   .paid-box strong { color:var(--success); }
@@ -441,6 +444,8 @@ const VEHICLE_CAP = { mini: 750, pickup: 1500, truck14: 4000, truck19: 9000, con
 const GOODS = ['Textiles', 'Electronics', 'Furniture', 'Food items', 'Machinery', 'Other'];
 const SLOTS = ['8 – 11 AM', '11 AM – 2 PM', '2 – 5 PM', '5 – 8 PM'];
 const PAYMENTS = ['Cash', 'UPI', 'Card'];
+// Cities for stops between cities (same as the client's booking form).
+const STOP_CITIES = ['Surat', 'Navsari', 'Valsad', 'Vapi', 'Silvassa', 'Bharuch', 'Ankleshwar', 'Vadodara', 'Ahmedabad'];
 const CANCEL_REASONS = ['No vehicle available', 'Client asked to cancel', 'Area not served', 'Duplicate booking', 'Other']; // same as the server
 
 let CLIENTS = []; // client accounts, newest first
@@ -1304,6 +1309,20 @@ function openDrawer(id) {
           <button class="btn" type="button" id="cx-keep">Keep booking</button>
         </div>
       </form>
+      ${st === 'picked' ? (() => {
+        const last = [...b.history].reverse().find(h => /^(Arrived at|Dispatched from) /.test(h.text));
+        const lastCity = last ? last.text.replace(/^(Arrived at|Dispatched from) /, '') : '';
+        const pick = last && /^Arrived/.test(last.text) ? lastCity : '';
+        return `<h3>On the way</h3>
+        <div class="fare-row" id="cp-row">
+          <label>City<select id="cp-city"><option value="">Choose…</option>${options(STOP_CITIES, STOP_CITIES.includes(pick) ? pick : '')}<option value="__other"${pick && !STOP_CITIES.includes(pick) ? ' selected' : ''}>Other city</option></select></label>
+          <label id="cp-other" ${pick && !STOP_CITIES.includes(pick) ? '' : 'hidden'}>City name<input id="cp-cityx" maxlength="40" value="${esc(pick && !STOP_CITIES.includes(pick) ? pick : '')}" placeholder="e.g. Kim"></label>
+          <button class="btn" type="button" id="cp-arrived">Arrived</button>
+          <button class="btn" type="button" id="cp-dispatched">Dispatched</button>
+        </div>
+        <p class="hint">Log stops between cities, e.g. arrived at Bharuch, then dispatched from Bharuch. The client sees them in the journey.
+          When the goods reach the drop city, press “${esc(next.label)}”.</p>`;
+      })() : ''}
 
       <h3>History</h3>
       <ul class="history">${[...b.history].reverse().map(h => `<li><div>${esc(h.text)}<time>${clock(h.at)}${h.by ? ` · ${esc(h.by)}` : ''}</time></div></li>`).join('')}</ul>
@@ -1332,6 +1351,16 @@ function openDrawer(id) {
     update({ action: 'assign', driverId: dr.id }, `Driver assigned: ${dr.name} (${dr.plate})`);
   });
   $('dr-next')?.addEventListener('click', () => update({ action: 'advance' }, next.text));
+  // Stops between cities (while picked up).
+  $('cp-city')?.addEventListener('change', () => {
+    $('cp-other').hidden = $('cp-city').value !== '__other';
+    if (!$('cp-other').hidden) $('cp-cityx').focus();
+  });
+  ['arrived', 'dispatched'].forEach(kind => $(`cp-${kind}`)?.addEventListener('click', () => {
+    const city = $('cp-city').value === '__other' ? $('cp-cityx').value.trim() : $('cp-city').value;
+    if (city.length < 2) return toast('Choose the city first');
+    update({ action: 'checkpoint', kind, city }, kind === 'arrived' ? `Arrived at ${city}` : `Dispatched from ${city}`);
+  }));
   // Fare: fills in from the distance until the admin types their own amount.
   const km = $('fp-km'), fareIn = $('fp-fare');
   if (km) {

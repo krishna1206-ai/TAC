@@ -129,6 +129,9 @@
   .event .ev strong { display:block; font-size:15px; }
   .event:not(.done) .ev strong { color:var(--subtle); }
   .event .ev span { color:var(--muted); font-size:13px; }
+  .event .ev time { display:block; color:var(--subtle); font-size:12px; margin-top:2px; }
+  .event.stop .dot { width:10px; height:10px; margin-top:5px; }
+  .event.stop .ev strong { font-size:14px; font-weight:600; }
 
   /* ---- profile ---- */
   .card { display:flex; align-items:center; gap:14px; border-radius:18px; border:1px solid var(--ring); background:var(--field); padding:16px; margin-top:18px; }
@@ -760,6 +763,8 @@
     if (t.startsWith('Driver assigned')) return { ...n, title: 'Driver assigned', body: `${s.id}: ${t.replace('Driver assigned: ', '')} will pick up your goods.` };
     if (t === 'Picked up') return { ...n, title: 'Picked up', body: `${s.id} was picked up from ${s.from}.` };
     if (t === 'In transit') return { ...n, title: 'On the way', body: `${s.id} is on its way to ${s.to}.` };
+    if (t.startsWith('Arrived at ')) return { ...n, title: t, body: `${s.id} arrived at ${t.slice(11)} on its way to ${s.to}.` };
+    if (t.startsWith('Dispatched from ')) return { ...n, title: t, body: `${s.id} left ${t.slice(16)} for ${s.to}.` };
     if (t === 'Reached city') return { ...n, title: 'Reached the city', body: `${s.id} has reached ${s.to}.` };
     if (t === 'Reached center') return { ...n, title: 'At the TAC center', body: `${s.id} is at our center for ${s.to}. Out for delivery soon.` };
     if (t === 'Out for delivery') return { ...n, title: 'Out for delivery', body: `${s.id} is nearly at ${s.to}.` };
@@ -841,22 +846,31 @@
       return;
     }
     const mine = !!s.vehicleId; // a vehicle this user booked (vs. a shipment sent to them)
-    // Booked, Accepted, then shipment steps 0-4: event i is reached when i <= pos.
+    // Booked, Accepted, then shipment steps 0-4 (n = 0..6): reached when n <= pos.
+    // Stops between cities ("Arrived at Bharuch", "Dispatched from Bharuch") come after Picked up.
     const pos = s.status === 'booked' ? (s.acceptedAt || s.driver ? 1 : 0) : s.step + 2;
-    const events = [
-      ['Booked', mine ? `You booked a ${s.sender.replace(/ booking$/, '').toLowerCase()}` : 'Vehicle booked by sender'],
-      ['Accepted', s.driver ? `Driver ${s.driver.name} · ${s.driver.plate}` : pos >= 1 ? 'TAC accepted your booking' : 'Waiting for TAC to accept'],
-      ['Picked up', mine ? s.from : `${s.sender}, ${s.from}`],
-      ['Reached city', s.to],
-      ['Reached center', `TAC center for ${s.to}`],
-      ['Out for delivery', s.driver ? `With ${s.driver.name} · ${s.driver.phone}` : `Nearing ${s.to}`],
-      ['Delivered', mine ? s.to : `Your address, ${s.to}`],
+    const hist = s.history || [];
+    const at = re => [...hist].reverse().find(h => re.test(h.text))?.at || 0;
+    const STOP = /^(Arrived at|Dispatched from) /;
+    const toCity = String(s.to).split(',').pop().trim(); // 'Warehouse 2, Naroda GIDC, Ahmedabad' -> 'Ahmedabad'
+    let events = [
+      { n: 0, t: 'Booked', p: mine ? `You booked a ${s.sender.replace(/ booking$/, '').toLowerCase()}` : 'Vehicle booked by sender', at: hist[0]?.at },
+      { n: 1, t: 'Accepted', p: s.driver ? `Driver ${s.driver.name} · ${s.driver.plate}` : pos >= 1 ? 'TAC accepted your booking' : 'Waiting for TAC to accept', at: at(/^(Accepted|Booked by TAC)/) },
+      { n: 2, t: 'Picked up', p: mine ? s.from : `${s.sender}, ${s.from}`, at: at(/^Picked up$/) },
+      ...hist.filter(h => STOP.test(h.text)).map(h => ({ n: 2, t: h.text, p: `On the way to ${toCity}`, at: h.at, stop: true })),
+      { n: 3, t: 'Reached city', p: toCity, at: at(/^(Reached city|In transit)$/) },
+      { n: 4, t: 'Reached center', p: `TAC center, ${toCity}`, at: at(/^Reached center$/) },
+      { n: 5, t: 'Out for delivery', p: s.driver ? `With ${s.driver.name} · ${s.driver.phone}` : `Nearing ${s.to}`, at: at(/^Out for delivery$/) },
+      { n: 6, t: 'Delivered', p: mine ? s.to : `Your address, ${s.to}`, at: at(/^Delivered$/) },
     ];
     if (s.status === 'cancelled') {
-      const byYou = /^Cancelled by you/.test([...(s.history || [])].reverse().find(h => /^Cancelled/.test(h.text))?.text || '');
-      events.splice(1, events.length - 1, ['Cancelled',
-        `${byYou ? 'You cancelled this booking' : 'TAC cancelled this booking'}${s.cancelReason ? ': ' + s.cancelReason : ''}`]);
+      const last = [...hist].reverse().find(h => /^Cancelled/.test(h.text));
+      events = [events[0], { n: 0, t: 'Cancelled', at: last?.at,
+        p: `${/^Cancelled by you/.test(last?.text || '') ? 'You cancelled this booking' : 'TAC cancelled this booking'}${s.cancelReason ? ': ' + s.cancelReason : ''}` }];
     }
+    events.forEach(e => (e.done = e.n <= pos || s.status === 'cancelled'));
+    const current = isActive(s) ? events.map(e => e.done).lastIndexOf(true) : -1;
+    const when = t => new Date(t).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
     // Actions on the client's own bookings, and a rating once delivered.
     const actions = mine ? `
       <div class="tactions">
@@ -885,10 +899,10 @@
       ${actions}
       ${s.status === 'delivered' ? rateHTML(s) : ''}
       <h2 class="section">Journey</h2>
-      ${events.map(([t, p], i) => `
-        <div class="event ${i <= pos ? 'done' : ''} ${i === pos && isActive(s) ? 'current' : ''}">
-          <div class="rail"><span class="dot"></span>${i < events.length - 1 ? `<span class="line ${i < pos ? 'done' : ''}"></span>` : ''}</div>
-          <div class="ev"><strong>${t}</strong><span>${esc(p)}</span></div>
+      ${events.map((e, i) => `
+        <div class="event ${e.done ? 'done' : ''} ${i === current ? 'current' : ''} ${e.stop ? 'stop' : ''}">
+          <div class="rail"><span class="dot"></span>${i < events.length - 1 ? `<span class="line ${events[i + 1].done ? 'done' : ''}"></span>` : ''}</div>
+          <div class="ev"><strong>${esc(e.t)}</strong><span>${esc(e.p)}</span>${e.done && e.at ? `<time>${when(e.at)}</time>` : ''}</div>
         </div>`).join('')}`;
     animateTrack(out, s);
   }

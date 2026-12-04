@@ -634,3 +634,28 @@ describe('admin: delete test data', () => {
     expect((await call(routes.adminMe, { method: 'POST', jar: staff, body: { action: 'clearTestData', confirm: 'DELETE' } })).status).toBe(403);
   });
 });
+
+describe('admin: stops between cities', () => {
+  test('arrived / dispatched only while on the way; client sees them in order', async () => {
+    const client = {};
+    await signup(client);
+    const b = (await call(routes.bookings, { method: 'POST', jar: client, body: booking({ drop: 'Ahmedabad' }) })).body.booking;
+    const admin = await adminJar();
+    const act = body => call(routes.adminBookings, { method: 'PATCH', jar: admin, body: { id: b.id, ...body } });
+    expect((await act({ action: 'checkpoint', kind: 'arrived', city: 'Bharuch' })).status).toBe(409); // not picked up yet
+    await act({ action: 'assign', driverId: 'd1' });
+    await act({ action: 'advance' }); // picked up
+    expect((await act({ action: 'checkpoint', kind: 'arrived', city: '' })).status).toBe(422);
+    expect((await act({ action: 'checkpoint', kind: 'left', city: 'Bharuch' })).status).toBe(422);
+    let r = await act({ action: 'checkpoint', kind: 'arrived', city: 'Bharuch' });
+    expect(r.status).toBe(200);
+    expect(r.body.booking).toMatchObject({ status: 'transit', step: 0 });
+    await act({ action: 'checkpoint', kind: 'dispatched', city: 'Bharuch' });
+    await act({ action: 'checkpoint', kind: 'arrived', city: 'Vadodara, GJ' });
+    await act({ action: 'advance' }); // reached city
+    expect((await act({ action: 'checkpoint', kind: 'arrived', city: 'Nadiad' })).status).toBe(409); // too late
+    const mine = (await call(routes.bookings, { jar: client })).body.bookings[0];
+    expect(mine.history.map(h => h.text).slice(-5)).toEqual(['Picked up', 'Arrived at Bharuch', 'Dispatched from Bharuch', 'Arrived at Vadodara GJ', 'Reached city']);
+    expect(mine.history.every(h => h.by === undefined)).toBe(true);
+  });
+});

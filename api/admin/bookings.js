@@ -3,6 +3,8 @@
 //   PATCH /api/admin/bookings  { id, action: 'accept' }   accept a new booking, or accept a cancelled one again
 //   PATCH /api/admin/bookings  { id, action: 'assign', driverId }   (also accepts it, if not yet)
 //   PATCH /api/admin/bookings  { id, action: 'advance' }   next status step
+//   PATCH /api/admin/bookings  { id, action: 'checkpoint', city, kind: 'arrived' | 'dispatched' }   a stop between
+//         cities, while the goods are on the way (after pickup, before "Reached city"); shown in the client's journey
 //   PATCH /api/admin/bookings  { id, action: 'price', distanceKm, fare? }   final fare (defaults to the rate card)
 //   PATCH /api/admin/bookings  { id, action: 'paid', method }   payment received (Cash / UPI / Card)
 //   PATCH /api/admin/bookings  { id, action: 'unpaid' }   undo a payment
@@ -145,6 +147,15 @@ async function change({ db, body, admin }) {
       set.driver_id = null;
       history.push({ at: now, text: `Driver removed: ${r.driver_name} has a different vehicle` });
     }
+  } else if (body.action === 'checkpoint') {
+    // A stop on the way between cities, e.g. "Arrived at Bharuch" / "Dispatched from Bharuch".
+    if (st !== 'picked') fail(409, 'cannot_checkpoint', { message: 'Stops can be added after pickup, before the goods reach the city.' });
+    const city = str(body, 'city', 40).replace(/\s+/g, ' ').replace(/,/g, '');
+    const kind = body.kind === 'dispatched' ? 'dispatched' : body.kind === 'arrived' ? 'arrived' : '';
+    check({ city: city.length < 2 ? 'Choose the city' : '', kind: kind ? '' : 'Choose arrived or dispatched' });
+    history.push({ at: now, text: kind === 'arrived' ? `Arrived at ${city}` : `Dispatched from ${city}` });
+    // Status and step stay the same, so make sure nobody else changed the booking meanwhile.
+    extra = r.updated_at == null ? ' AND updated_at IS NULL' : ` AND updated_at = ${Number(r.updated_at)}`;
   } else {
     fail(400, 'bad_request');
   }
@@ -156,7 +167,7 @@ async function change({ db, body, admin }) {
   const sameDriver = r.driver_id ? `driver_id = $${n + 6}` : 'driver_id IS NULL';
   if (r.driver_id) params.push(r.driver_id);
   const done = await db(
-    `UPDATE bookings SET ${cols.map((c, i) => `${c} = $${i + 1}`).join(', ')}, history = $${n + 1}, updated_at = $${n + 2}
+    `UPDATE bookings SET ${cols.map((c, i) => `${c} = $${i + 1}, `).join('')}history = $${n + 1}, updated_at = $${n + 2}
      WHERE id = $${n + 3} AND status = $${n + 4} AND step = $${n + 5} AND ${sameDriver}${extra} RETURNING id`,
     params,
   );
