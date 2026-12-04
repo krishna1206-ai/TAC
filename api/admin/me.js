@@ -7,6 +7,8 @@
 //         values to a number, to check the MSG91 setup. GET includes sms: { configured, events } for owners.
 //   POST  /api/admin/me  { action: 'testEmail', to }  owners: send a sample reset email (Resend setup).
 //         GET includes email_out: { configured } for owners.
+//   POST  /api/admin/me  { action: 'saveRates', vehicles: { mini: { base, perKm }, ... }, helpFee }  owners:
+//         change the prices (new bookings only; each booking keeps its prices from when it was made).
 //   POST  /api/admin/me  { action: 'clearTestData', confirm: 'DELETE' }  owners: delete all bookings,
 //         support requests and the sample drivers before going live (client accounts stay).
 const auth = require('../_lib/auth');
@@ -15,6 +17,7 @@ const adminPassword = require('../_lib/adminPassword');
 const { sendSms, smsNumber, smsStatus, EVENTS } = require('../_lib/sms');
 const { sendEmail, emailStatus, resetEmail, isAddress } = require('../_lib/email');
 const { STARTER_DRIVERS } = require('../_lib/db');
+const { saveRates } = require('../_lib/rates');
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -81,6 +84,7 @@ async function clearTestData({ db, body }) {
 async function testSms(ctx) {
   const { body } = ctx;
   if (body.action === 'clearTestData') return clearTestData(ctx);
+  if (body.action === 'saveRates') return { rates: await saveRates(ctx.db, body) };
   if (body.action === 'testEmail') return testEmail({ body });
   if (body.action !== 'testSms') fail(400, 'bad_request');
   const event = Object.keys(EVENTS).includes(body.event) ? body.event : '';

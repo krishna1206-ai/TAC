@@ -669,3 +669,49 @@ describe('admin: stops between cities', () => {
     expect(r.status).toBe(409);
   });
 });
+
+describe('admin: prices', () => {
+  test('owner changes prices; new bookings use them, existing bookings keep theirs', async () => {
+    let r = await call(routes.auth, { method: 'GET' });
+    expect(r.body.rates.vehicles.mini).toEqual({ base: 350, perKm: 18 });
+    expect(r.body.rates.helpFee).toBe(300);
+
+    const client = {};
+    await signup(client);
+    const old = (await call(routes.bookings, { method: 'POST', jar: client, body: booking() })).body.booking; // mini, helper
+    expect(old.rate).toEqual({ base: 350, perKm: 18, helpFee: 300 });
+
+    const admin = await adminJar();
+    const vehicles = { ...r.body.rates.vehicles, mini: { base: 400, perKm: 20 } };
+    expect((await call(routes.adminMe, { method: 'POST', jar: admin, body: { action: 'saveRates', vehicles: { ...vehicles, mini: { base: -1, perKm: 20 } }, helpFee: 300 } })).body.fields['mini.base']).toMatch(/Mini truck/);
+    expect((await call(routes.adminMe, { method: 'POST', jar: admin, body: { action: 'saveRates', vehicles, helpFee: 2.5 } })).status).toBe(422);
+    r = await call(routes.adminMe, { method: 'POST', jar: admin, body: { action: 'saveRates', vehicles, helpFee: '350' } });
+    expect(r.status).toBe(200);
+    expect(r.body.rates.vehicles.mini).toEqual({ base: 400, perKm: 20 });
+    expect(r.body.rates.helpFee).toBe(350);
+    expect((await call(routes.auth, { method: 'GET' })).body.rates.vehicles.mini.base).toBe(400);
+
+    // The old booking's fare uses the old prices: 350 + 18 x 10 + 300.
+    r = await call(routes.adminBookings, { method: 'PATCH', jar: admin, body: { id: old.id, action: 'price', distanceKm: 10 } });
+    expect(r.body.booking.fare).toBe(830);
+    const oldDate = r.body.booking.pickupDate;
+    // A new booking uses the new ones: 400 + 20 x 10 + 350.
+    const fresh = (await call(routes.bookings, { method: 'POST', jar: client, body: booking() })).body.booking;
+    expect(fresh.rate).toEqual({ base: 400, perKm: 20, helpFee: 350 });
+    r = await call(routes.adminBookings, { method: 'PATCH', jar: admin, body: { id: fresh.id, action: 'price', distanceKm: 10 } });
+    expect(r.body.booking.fare).toBe(950);
+    // Changing the vehicle takes today's prices.
+    r = await call(routes.adminBookings, { method: 'PATCH', jar: admin, body: { id: old.id, action: 'edit', pickup: 'Ring Road, Surat', drop: 'Vapi', weightKg: 600, goods: 'Textiles', vehicleId: 'pickup', date: oldDate, slot: '2 – 5 PM', payment: 'UPI', helper: true } });
+    expect(r.status).toBe(200);
+    expect(r.body.booking.rate).toEqual({ base: 500, perKm: 24, helpFee: 350 });
+  });
+
+  test('staff and clients cannot change prices', async () => {
+    const admin = await adminJar();
+    await call(routes.adminStaff, { method: 'POST', jar: admin, body: { name: 'Sam', email: 'sam@tac.in', password: 'staff-password-1', role: 'staff' } });
+    const staff = {};
+    await call(routes.adminLogin, { method: 'POST', jar: staff, body: { email: 'sam@tac.in', password: 'staff-password-1' } });
+    expect((await call(routes.adminMe, { method: 'POST', jar: staff, body: { action: 'saveRates', vehicles: {}, helpFee: 1 } })).status).toBe(403);
+    expect((await call(routes.adminMe, { method: 'POST', body: { action: 'saveRates', vehicles: {}, helpFee: 1 } })).status).toBe(401);
+  });
+});

@@ -244,6 +244,9 @@ const ADDED_COLUMNS = [
   ['bookings', 'fare', 'INTEGER'], // final fare in rupees
   ['bookings', 'paid_at', 'BIGINT'], // when TAC received the payment
   ['bookings', 'cancel_reason', 'TEXT'], // why it was cancelled (cleared if accepted again)
+  ['bookings', 'rate_base', 'INTEGER'], // prices when booked (see api/_lib/rates.js)
+  ['bookings', 'rate_per_km', 'INTEGER'],
+  ['bookings', 'rate_help', 'INTEGER'],
   ['tickets', 'reply', 'TEXT'],
   ['tickets', 'replied_at', 'BIGINT'],
 ];

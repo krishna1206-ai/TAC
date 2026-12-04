@@ -186,6 +186,12 @@ daily work; deleting records, undoing payments, Reports and managing staff are f
 **Owner** (checked on the server). Booking history entries record who made each change
 (shown in the admin panel only). The API now uses 12 Vercel functions, the Hobby plan limit.
 
+**Prices:** owners change each vehicle's fixed charge and per-km rate, and the loading help fee, in
+Settings → Prices (stored in `settings`, key `rates`; defaults in `api/_lib/catalog.js`). `GET /api/auth`
+returns the current prices for the booking form and Terms page. Each booking stores the prices from when it
+was made (`rate_base`, `rate_per_km`, `rate_help`), so a price change never changes an existing booking's fare
+(changing a booking's vehicle takes the current prices).
+
 **Going live:** Settings → Delete test data (owners, type DELETE) removes all bookings, support
 requests and the 6 sample drivers, and resets the other drivers' trip counts. Client accounts, staff
 and settings stay. The sample drivers are not added again after that.

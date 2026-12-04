@@ -411,7 +411,7 @@
         <p class="berr" id="b-vehicle-err"></p>
 
         <h3 class="bsec">Extras</h3>
-        <label class="extra"><span><strong>Loading help</strong><span>A helper to load and unload · ₹300</span></span>
+        <label class="extra"><span><strong>Loading help</strong><span>A helper to load and unload · <span id="b-help-fee">₹300</span></span></span>
           <input type="checkbox" class="switch" id="b-helper"></label>
 
         <h3 class="bsec">Payment</h3>
@@ -1028,7 +1028,14 @@
   const GOODS = ['Textiles', 'Electronics', 'Furniture', 'Food items', 'Machinery', 'Other'];
   const SLOTS = ['8 – 11 AM', '11 AM – 2 PM', '2 – 5 PM', '5 – 8 PM'];
   const PAYS = ['Cash', 'UPI', 'Card'];
-  const HELP_FEE = 300;
+  let HELP_FEE = 300;
+  // Today's prices from the server (TAC changes them in the admin panel).
+  function applyRates(r) {
+    if (!r) return;
+    VEHICLES.forEach(v => r.vehicles?.[v.id] && Object.assign(v, r.vehicles[v.id]));
+    HELP_FEE = r.helpFee ?? HELP_FEE;
+    $('b-help-fee').textContent = rs(HELP_FEE);
+  }
   const rs = n => '₹' + n.toLocaleString('en-IN');
   const fmtKg = kg => kg >= 1000 ? (kg / 1000) + ' t' : kg + ' kg';
   const DAYS = [0, 1, 2].map(o => {
@@ -1239,7 +1246,7 @@
         ['Booking ID', s.id], ['Vehicle', v.name], ['Pickup', s.from], ['Drop', s.to], ['When', s.eta],
         ['Goods', s.contents], ['Loading help', helper ? 'Yes' : 'No'], ['Payment', `${bk.pay} · after the trip`],
         ...(s.instructions ? [['Instructions', s.instructions]] : []),
-        ['Estimate', `${rs(v.base + (helper ? HELP_FEE : 0))} + ${rs(v.perKm)}/km`],
+        ['Estimate', `${rs((s.rate || v).base + (helper ? (s.rate ? s.rate.helpFee : HELP_FEE) : 0))} + ${rs((s.rate || v).perKm)}/km`],
       ];
       $('book-done').innerHTML = `
         <div class="done-icon">✓</div>
@@ -1394,7 +1401,7 @@
   const FAQ = [
     ['How do I book a vehicle?', 'Tap the orange + Book button, enter pickup and drop, choose a time, your goods and a vehicle, then tap Book vehicle.'],
     ['Can I cancel a booking?', 'Yes. Open the booking in Track and tap Cancel booking. Cancelling is free until the vehicle picks up your goods.'],
-    ['How is the fare worked out?', 'Each vehicle has a fixed charge plus a per-km rate. The final fare uses the actual distance of the trip. Loading help is ₹300 extra.'],
+    ['How is the fare worked out?', 'Each vehicle has a fixed charge plus a per-km rate. The final fare uses the actual distance of the trip. Loading help costs extra; the booking form shows the current prices.'],
     ['When do I pay?', 'After the trip, by cash, UPI or card, whichever you chose when booking.'],
     ["How do I contact my driver?", "Once a driver is assigned, their name, vehicle number and phone appear on the booking's Track screen."],
   ];
@@ -1439,7 +1446,8 @@
   // ---------- start ----------
   // Load the signed-in client's details and bookings, then show the page.
   (async () => {
-    const [me, bookings, tickets] = await Promise.all([api('/api/me'), api('/api/bookings'), api('/api/tickets')]);
+    const [me, bookings, tickets, rates] = await Promise.all([api('/api/me'), api('/api/bookings'), api('/api/tickets'), api('/api/auth')]);
+    if (rates.ok) applyRates(rates.data.rates);
     if (tickets.ok) TICKETS = tickets.data.tickets;
     if (!me.ok || !bookings.ok) {
       if (me.status !== 401 && bookings.status !== 401) $('views').insertAdjacentHTML('afterbegin',

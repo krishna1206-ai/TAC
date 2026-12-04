@@ -21,6 +21,7 @@ const { route, fail, str, check } = require('../_lib/app');
 const { SELECT, forAdmin, parseHistory, stage, NEXT, tripFields, insertBooking, fareFor, rupees, cancelReason } = require('../_lib/bookings');
 const { PAYMENTS, CANCEL_REASONS_TAC, citiesBetween } = require('../_lib/catalog');
 const { sendSms } = require('../_lib/sms');
+const { getRates, snapshot } = require('../_lib/rates');
 
 /** Texts the booking's client (registered clients only); returns the SMS result. */
 async function smsClient(db, userId, event, vars) {
@@ -93,7 +94,7 @@ async function change({ db, body, admin }) {
     if (r.status === 'cancelled') fail(409, 'cannot_price', { message: 'This booking was cancelled.' });
     if (r.paid_at) fail(409, 'paid', { message: 'This booking is paid. Mark it as not paid first to change the fare.' });
     const km = Number(body.distanceKm);
-    const fare = body.fare === undefined || body.fare === '' || body.fare === null ? fareFor(r, km) : Number(body.fare);
+    const fare = body.fare === undefined || body.fare === '' || body.fare === null ? fareFor(r, km, await getRates(db)) : Number(body.fare);
     check({
       distanceKm: !(Number.isInteger(km) && km >= 1 && km <= 5000) ? 'Enter the distance in km (1 to 5000)' : '',
       fare: !(Number.isInteger(fare) && fare >= 1 && fare <= 10000000) ? 'Enter the fare in rupees' : '',
@@ -136,6 +137,8 @@ async function change({ db, body, admin }) {
       helper: t.helper, payment: t.payment, eta: t.eta, pickup_date: t.pickupDate, slot: t.slot,
       instructions: str(body, 'instructions', 300) || null,
     });
+    // A different vehicle takes today's prices; otherwise the prices from booking stay.
+    if (t.vehicleId !== r.vehicle_id || r.rate_base == null) Object.assign(set, snapshot(await getRates(db), t.vehicleId));
     if (!r.user_id) {
       const client = str(body, 'client', 80);
       if (client.length < 2) fail(422, 'invalid', { fields: { client: "Enter the client's name" } });

@@ -101,7 +101,7 @@
   <div class="table-wrap">
     <table>
       <thead><tr><th>Vehicle</th><th>Carries up to</th><th class="num">Fixed charge</th><th class="num">Per km</th></tr></thead>
-      <tbody>
+      <tbody id="rate-rows">
         <tr><td>Mini truck</td><td>750 kg</td><td class="num">₹350</td><td class="num">₹18</td></tr>
         <tr><td>Pickup</td><td>1.5 t</td><td class="num">₹500</td><td class="num">₹24</td></tr>
         <tr><td>14 ft truck</td><td>4 t</td><td class="num">₹1,200</td><td class="num">₹38</td></tr>
@@ -111,7 +111,7 @@
     </table>
   </div>
   <ul>
-    <li><b>Loading help</b> (a helper to load and unload) costs ₹300 extra.</li>
+    <li><b>Loading help</b> (a helper to load and unload) costs <span id="help-fee">₹300</span> extra.</li>
     <li>TAC enters the final distance and fare after the trip; you can see it in your booking.</li>
     <li>You pay <b>after the trip</b> by the method you chose (cash, UPI or card). The booking shows "Paid" once TAC receives it.</li>
     <li>Tolls, parking or waiting caused by the sender or receiver, if any, may be added; we'll tell you before charging them.</li>
@@ -229,6 +229,15 @@
   <footer>© 2026 TAC Logistics · <a href="#about">Terms &amp; Conditions</a> · <a href="#privacy">Privacy Policy</a></footer>
 </div>
 <script>
+  // Today's prices from the server (the table above is the fallback).
+  const NAMES = { mini: ['Mini truck', '750 kg'], pickup: ['Pickup', '1.5 t'], truck14: ['14 ft truck', '4 t'], truck19: ['19 ft truck', '9 t'], container32: ['32 ft container', '15 t'] };
+  const rs = n => '₹' + Number(n).toLocaleString('en-IN');
+  fetch('/api/auth').then(r => (r.ok ? r.json() : null)).then(d => {
+    if (!d || !d.rates) return;
+    document.getElementById('rate-rows').innerHTML = Object.entries(NAMES).filter(([id]) => d.rates.vehicles[id]).map(([id, [name, cap]]) =>
+      '<tr><td>' + name + '</td><td>' + cap + '</td><td class="num">' + rs(d.rates.vehicles[id].base) + '</td><td class="num">' + rs(d.rates.vehicles[id].perKm) + '</td></tr>').join('');
+    document.getElementById('help-fee').textContent = rs(d.rates.helpFee);
+  }).catch(() => {});
   document.getElementById('back').addEventListener('click', () => {
     if (history.length > 1 && document.referrer && new URL(document.referrer).origin === location.origin) history.back();
     else location.href = 'index.html';

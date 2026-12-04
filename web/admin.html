@@ -152,6 +152,15 @@
   .fare-row label[hidden] { display:none; }
   #cp-row { flex-wrap:wrap; }
   #cp-row label { flex:1 1 140px; }
+  .rate-grid { display:grid; grid-template-columns:minmax(0, 1.3fr) 1fr 1fr; gap:8px 10px; align-items:center; }
+  .rate-grid .rate-head { font-size:12px; color:var(--muted); }
+  .rate-grid .rate-name { font-size:14px; }
+  .rate-grid input { height:40px; border-radius:12px; border:1px solid var(--ring); background:var(--field); color:inherit; font:inherit;
+                     padding:0 10px; outline:0; width:100%; min-width:0; }
+  .rate-grid input:focus { border-color:var(--orange); }
+  .rate-grid input[aria-invalid="true"] { border-color:var(--error); }
+  .field-err { color:var(--error); font-size:13px; margin-top:8px; }
+  .field-err:empty { display:none; }
   .fare-row input[aria-invalid="true"] { border-color:var(--error); }
   .paid-box { display:flex; align-items:center; gap:12px; flex-wrap:wrap; padding:12px 14px; border:1px solid color-mix(in srgb, var(--success) 40%, transparent); border-radius:14px; background:color-mix(in srgb, var(--success) 8%, transparent); }
   .paid-box strong { color:var(--success); }
@@ -469,8 +478,12 @@ const putBooking = b => setBookings(BOOKINGS.map(x => (x.id === b.id ? b : x)));
 
 // Load bookings and drivers. Returns ids of bookings that weren't there before.
 async function loadData() {
-  const all = await Promise.all(['bookings', 'drivers', 'clients', 'tickets'].map(p => api('/api/admin/' + p)));
+  const [all, rates] = await Promise.all([
+    Promise.all(['bookings', 'drivers', 'clients', 'tickets'].map(p => api('/api/admin/' + p))),
+    api('/api/auth'),
+  ]);
   const [b, d, c, t] = all;
+  if (rates.ok) applyRates(rates.data.rates);
   if (all.some(r => r.status === 401)) { showLogin('Your session has ended. Please sign in again.'); return null; }
   const bad = all.find(r => !r.ok);
   if (bad) { toast(bad.data.message || "Couldn't load the latest data."); return null; }
@@ -525,9 +538,20 @@ const rs = n => '₹' + Math.round(n).toLocaleString('en-IN');
 function fmtKg(kg) { return kg >= 1000 ? kg / 1000 + ' t' : kg + ' kg'; }
 const timeAgo = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
 const clock = t => new Date(t).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
-const estimate = b => (VEHICLES[b.vehicleId]?.base || 0) + (b.helper ? 300 : 0);
+// Current prices (loaded from the server; owners change them in Settings → Prices).
+let HELP_FEE = 300;
+let RATES_AT = 0; // when the prices were last changed
+function applyRates(r) {
+  if (!r) return;
+  Object.entries(r.vehicles || {}).forEach(([id, v]) => VEHICLES[id] && Object.assign(VEHICLES[id], v));
+  HELP_FEE = r.helpFee ?? HELP_FEE;
+  RATES_AT = r.updatedAt || 0;
+}
+/** A booking's prices: those from when it was booked, else today's. */
+const rateOf = b => b.rate || { base: VEHICLES[b.vehicleId]?.base || 0, perKm: VEHICLES[b.vehicleId]?.perKm || 0, helpFee: HELP_FEE };
+const estimate = b => rateOf(b).base + (b.helper ? rateOf(b).helpFee : 0);
 /** Rate-card fare for a distance: fixed charge + per km + loading help (same as the server). */
-const fareFor = (b, km) => estimate(b) + (VEHICLES[b.vehicleId]?.perKm || 0) * km;
+const fareFor = (b, km) => estimate(b) + rateOf(b).perKm * km;
 /** Delivered (or paid in advance) and the money is still to come. */
 const toCollect = b => b.status === 'delivered' && !b.paidAt;
 /** Small payment line under the status: "Paid ₹2,200", "Due ₹2,200" or "Fare not set". */
@@ -658,6 +682,7 @@ function openAccount() {
       <div class="actions" style="margin-top:10px"><button class="btn" type="button" id="st-add">+ Add staff</button></div>
       <p class="hint">Staff can handle bookings, the schedule, drivers, clients and support. They can't delete records,
         undo payments, see Reports or manage staff. Owners can do everything. Each change in a booking's history shows who made it.</p>
+      ${pricesSection()}
       ${smsSection()}
       ${emailSection()}
       <h3>Delete test data</h3>
@@ -693,6 +718,7 @@ function openAccount() {
   if (isOwner()) {
     $('st-add').addEventListener('click', () => openStaffForm(null));
     loadStaff();
+    bindPricesForm();
     bindSmsForm();
     bindEmailForm();
     $('clr-form').addEventListener('submit', async e => {
@@ -748,6 +774,58 @@ function bindSmsForm() {
     busyButton(form, false);
     if (!r.ok) return toast(Object.values(r.data.fields || {})[0] || "Couldn't send the test SMS.");
     toast({ sent: 'Test SMS sent. Check your phone.', failed: "MSG91 didn't accept it. Check the key and template id in Vercel.", off: 'SMS is off for that message.' }[r.data.sms] || r.data.sms);
+  });
+}
+
+/* ---------------- prices (owners) ---------------- */
+function pricesSection() {
+  return `<h3>Prices</h3>
+    <form id="rate-form" novalidate>
+      <div class="rate-grid">
+        <span></span><span class="rate-head">Fixed charge (₹)</span><span class="rate-head">Per km (₹)</span>
+        ${Object.entries(VEHICLES).map(([id, v]) => `
+          <span class="rate-name">${esc(v.name)}</span>
+          <input id="rt-${id}-base" type="number" inputmode="numeric" min="0" max="100000" step="1" value="${v.base}" aria-label="${esc(v.name)} fixed charge">
+          <input id="rt-${id}-perKm" type="number" inputmode="numeric" min="0" max="2000" step="1" value="${v.perKm}" aria-label="${esc(v.name)} per km">`).join('')}
+        <span class="rate-name">Loading help</span>
+        <input id="rt-help" type="number" inputmode="numeric" min="0" max="20000" step="1" value="${HELP_FEE}" aria-label="Loading help fee">
+        <span></span>
+      </div>
+      <p class="field-err" id="rate-err"></p>
+      <div class="actions" style="margin-top:10px"><button class="btn primary" type="submit">Save prices</button></div>
+      <p class="hint">Fare = fixed charge + per km × actual km (+ loading help). New prices apply to <strong>new bookings</strong>
+        only; every booking keeps the prices from when it was made. The client's booking form and the Terms page update too.${
+        RATES_AT ? ` Last changed ${esc(clock(RATES_AT))}.` : ''}</p>
+    </form>`;
+}
+function bindPricesForm() {
+  $('rate-form')?.addEventListener('submit', async e => {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const n = id => ($(id).value.trim() === '' ? NaN : Number($(id).value));
+    const vehicles = Object.fromEntries(Object.keys(VEHICLES).map(id => [id, { base: n(`rt-${id}-base`), perKm: n(`rt-${id}-perKm`) }]));
+    const helpFee = n('rt-help');
+    form.querySelectorAll('input').forEach(i => i.removeAttribute('aria-invalid'));
+    const bad = [...form.querySelectorAll('input')].find(i => !(Number.isInteger(Number(i.value)) && i.value.trim() !== '' && Number(i.value) >= 0 && Number(i.value) <= Number(i.max)));
+    if (bad) {
+      bad.setAttribute('aria-invalid', 'true');
+      bad.focus();
+      $('rate-err').textContent = `${bad.getAttribute('aria-label')}: enter whole rupees from 0 to ${Number(bad.max).toLocaleString('en-IN')}.`;
+      return;
+    }
+    $('rate-err').textContent = '';
+    busyButton(form, true);
+    const r = await adminCall('/api/admin/me', 'POST', { action: 'saveRates', vehicles, helpFee });
+    busyButton(form, false);
+    if (!r.ok) {
+      const [k, msg] = Object.entries(r.data.fields || {}).find(([, v]) => v) || [];
+      if (k) $(k === 'helpFee' ? 'rt-help' : `rt-${k.replace('.', '-')}`)?.setAttribute('aria-invalid', 'true');
+      $('rate-err').textContent = msg || "Couldn't save the prices.";
+      return;
+    }
+    applyRates(r.data.rates);
+    toast('Prices saved. New bookings use them.');
+    renderAll();
   });
 }
 
@@ -1247,9 +1325,9 @@ function openDrawer(id) {
         <dt>When</dt><dd>${esc(b.eta)}</dd>
         <dt>Goods</dt><dd>${esc(b.goods)} · ${esc(b.weightLabel)}</dd>
         <dt>Vehicle</dt><dd>${esc(v?.name)}</dd>
-        <dt>Loading help</dt><dd>${b.helper ? 'Yes (+₹300)' : 'No'}</dd>
+        <dt>Loading help</dt><dd>${b.helper ? `Yes (+${rs(rateOf(b).helpFee)})` : 'No'}</dd>
         <dt>Payment</dt><dd>${esc(b.payment || 'Cash')} · after the trip</dd>
-        <dt>Estimate</dt><dd>${rs(estimate(b))} + ${rs(v?.perKm || 0)}/km</dd>
+        <dt>Estimate</dt><dd>${rs(estimate(b))} + ${rs(rateOf(b).perKm)}/km${b.rate ? '' : ' (today’s prices)'}</dd>
         ${b.fare ? `<dt>Final fare</dt><dd>${rs(b.fare)} · ${esc(b.distanceKm)} km</dd>` : ''}
         ${b.instructions ? `<dt>Instructions</dt><dd>${esc(b.instructions)}</dd>` : ''}
         ${b.rating ? `<dt>Rating</dt><dd>${'★'.repeat(b.rating.stars)}${b.rating.comment ? ' · “' + esc(b.rating.comment) + '”' : ''}</dd>` : ''}
@@ -1283,7 +1361,7 @@ function openDrawer(id) {
             <label>Final fare (₹)<input id="fp-fare" type="number" inputmode="numeric" min="1" step="1" value="${esc(b.fare || '')}" placeholder="Fills in"></label>
             <button class="btn ${b.fare ? '' : 'primary'}" type="submit">${b.fare ? 'Update fare' : 'Save fare'}</button>
           </div>
-          <p class="hint">Rate card: ${rs(v?.base || 0)} + ${rs(v?.perKm || 0)}/km${b.helper ? ' + ₹300 loading help' : ''}. The fare fills in from the distance; change it for a discount.</p>
+          <p class="hint">Prices when booked: ${rs(rateOf(b).base)} + ${rs(rateOf(b).perKm)}/km${b.helper ? ` + ${rs(rateOf(b).helpFee)} loading help` : ''}. The fare fills in from the distance; change it for a discount.</p>
         </form>
         ${b.fare ? `<div class="fare-row" style="margin-top:12px">
           <label>Paid by<select id="fp-method">${options(PAYMENTS, b.payment || 'Cash')}</select></label>
@@ -1520,7 +1598,7 @@ function openBookingForm(id, presetClientId) {
         </div>
         <div class="drow">
           ${dfield('bf-pay', 'Payment', `<select id="bf-pay">${options(PAYMENTS, b?.payment || 'Cash')}</select>`, 'payment')}
-          <label class="check"><input type="checkbox" id="bf-helper" ${b?.helper ? 'checked' : ''}> Loading help (+₹300)</label>
+          <label class="check"><input type="checkbox" id="bf-helper" ${b?.helper ? 'checked' : ''}> Loading help (+${rs(HELP_FEE)})</label>
         </div>
         ${dfield('bf-instr', 'Instructions for the driver (optional)', `<textarea id="bf-instr" maxlength="300">${esc(b?.instructions || '')}</textarea>`, 'instructions')}
         <div class="actions" style="margin-top:20px">

@@ -1,7 +1,8 @@
 // Bookings: database rows -> what the client app and the admin panel see,
 // the trip details rules, and the status steps an admin can apply.
 const { str, check } = require('./app');
-const { VEHICLES, GOODS, SLOTS, PAYMENTS, HELP_FEE, PROGRESS, fmtKg } = require('./catalog');
+const { VEHICLES, GOODS, SLOTS, PAYMENTS, PROGRESS, fmtKg } = require('./catalog');
+const { getRates, snapshot } = require('./rates');
 
 const parseHistory = h => {
   try {
@@ -42,6 +43,8 @@ function common(r) {
     fare: num(r.fare) || undefined, // final fare in rupees, once TAC sets it
     paidAt: num(r.paid_at) || undefined,
     cancelReason: (r.status === 'cancelled' && r.cancel_reason) || undefined,
+    // Prices when booked (older bookings: none; the current prices apply).
+    rate: r.rate_base == null ? undefined : { base: num(r.rate_base), perKm: num(r.rate_per_km), helpFee: num(r.rate_help) },
     driver: r.driver_id && r.driver_name ? { name: r.driver_name, plate: r.driver_plate, phone: r.driver_phone } : undefined,
   };
 }
@@ -121,9 +124,12 @@ function tripFields(body, { keepDate } = {}) {
 }
 
 /** Fare for a trip: the vehicle's fixed charge + per km, plus loading help. */
-function fareFor(b, km) {
-  const v = VEHICLES[b.vehicle_id || b.vehicleId];
-  return v ? v.base + v.perKm * km + (Number(b.helper) ? HELP_FEE : 0) : 0;
+/** Final fare for a distance, at the booking's own prices (or the current ones for older bookings). */
+function fareFor(b, km, rates) {
+  const cur = rates.vehicles[b.vehicle_id || b.vehicleId];
+  if (!cur) return 0;
+  const base = b.rate_base ?? cur.base, perKm = b.rate_per_km ?? cur.perKm, help = b.rate_help ?? rates.helpFee;
+  return Number(base) + Number(perKm) * km + (Number(b.helper) ? Number(help) : 0);
 }
 const rupees = n => '₹' + Number(n).toLocaleString('en-IN');
 
@@ -144,15 +150,17 @@ const crypto = require('crypto');
 /** Inserts a booking with a fresh TAC-B id (retrying on the rare clash); returns the id. */
 async function insertBooking(db, { userId, client, trip, instructions, text, accepted = false, by }) {
   const now = Date.now();
+  const rate = snapshot(await getRates(db), trip.vehicleId);
   for (let i = 0; i < 5; i++) {
     const id = 'TAC-B' + crypto.randomInt(100000, 1000000);
     const rows = await db(
       `INSERT INTO bookings (id, user_id, client, from_addr, to_addr, vehicle_id, goods, weight_kg, helper, payment, eta,
-         pickup_date, slot, instructions, status, step, history, created_at, updated_at, accepted_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 'booked', -1, $15, $16, $16, $17)
+         pickup_date, slot, instructions, status, step, history, created_at, updated_at, accepted_at, rate_base, rate_per_km, rate_help)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 'booked', -1, $15, $16, $16, $17, $18, $19, $20)
        ON CONFLICT (id) DO NOTHING RETURNING id`,
       [id, userId || null, client, trip.pickup, trip.drop, trip.vehicleId, trip.goods, trip.weightKg, trip.helper, trip.payment,
-        trip.eta, trip.pickupDate, trip.slot, instructions || null, JSON.stringify([by ? { at: now, text, by } : { at: now, text }]), now, accepted ? now : null],
+        trip.eta, trip.pickupDate, trip.slot, instructions || null, JSON.stringify([by ? { at: now, text, by } : { at: now, text }]), now, accepted ? now : null,
+        rate.rate_base, rate.rate_per_km, rate.rate_help],
     );
     if (rows.length) return id;
   }

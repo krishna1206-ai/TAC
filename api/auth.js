@@ -9,8 +9,10 @@
 //         code, signs out the client's other sessions and signs this browser in.
 //   POST /api/auth  { action: 'otp', contact }  sends a 6-digit log-in code the same way (SMS template
 //         MSG91_TEMPLATE_LOGIN). POST { action: 'otpLogin', contact, code } logs in with it.
+//   GET  /api/auth  ->  { rates }  TAC's current prices (public: booking form, Terms page, admin panel).
 // Success sets the tac_session cookie and returns the client's details.
 const crypto = require('crypto');
+const { getRates } = require('./_lib/rates');
 const { route, fail, str, check } = require('./_lib/app');
 const auth = require('./_lib/auth');
 const { loadMe, createUser, passwordOf } = require('./_lib/users');
@@ -157,6 +159,7 @@ async function otpLogin({ req, db, body }) {
 const ACTIONS = { signup, login, forgot, reset, otp, otpLogin };
 
 module.exports = route({
+  GET: { auth: 'none', run: async ({ db }) => ({ rates: await getRates(db) }) },
   POST: {
     auth: 'none',
     run: ctx => {
