@@ -715,6 +715,46 @@ describe('admin: prices', () => {
     expect((await call(routes.adminMe, { method: 'POST', body: { action: 'saveRates', vehicles: {}, helpFee: 1 } })).status).toBe(401);
   });
 
+  test('owners edit the cities and areas; stops follow the saved road order', async () => {
+    let r = await call(routes.auth, { method: 'GET' });
+    expect(r.body.places.cities.map(c => c.name)).toEqual(['Silvassa', 'Vapi', 'Valsad', 'Navsari', 'Surat', 'Ankleshwar', 'Bharuch', 'Vadodara', 'Ahmedabad']);
+    expect(r.body.places.cities[4].areas).toContain('Vesu');
+    const admin = await adminJar();
+    const save = cities => call(routes.adminMe, { method: 'POST', jar: admin, body: { action: 'savePlaces', cities } });
+    r = await save([]);
+    expect(r.body.fields.cities).toBe('Add at least one city');
+    r = await save([{ name: 'Surat', areas: ['Vesu'] }, { name: ' surat ', areas: [] }, { name: 'Vapi, Gujarat', areas: ['Chala, East'] }]);
+    expect(r.status).toBe(422);
+    expect(r.body.fields).toEqual({ '1.name': 'surat is in the list twice', '1.areas': 'Add at least one area',
+      '2.name': 'Use letters and numbers only (no commas)', '2.areas': '"Chala, East": use letters and numbers only (no commas)' });
+    // Kim added between Surat and Ankleshwar; Daman served but off the main road.
+    r = await save([
+      { name: 'Surat', areas: ['Vesu', ' Adajan ', 'vesu'], onRoute: true },
+      { name: 'Kim', areas: ['Kim GIDC'], onRoute: true },
+      { name: 'Daman', areas: ['Nani Daman'], onRoute: false },
+      { name: 'Ankleshwar', areas: ['Ankleshwar GIDC'] },
+      { name: 'Bharuch', areas: ['Dahej SEZ'] },
+    ]);
+    expect(r.status).toBe(200);
+    expect(r.body.places.cities[0]).toEqual({ name: 'Surat', areas: ['Vesu', 'Adajan'], onRoute: true });
+    expect((await call(routes.auth, { method: 'GET' })).body.places.cities.map(c => c.name)).toEqual(['Surat', 'Kim', 'Daman', 'Ankleshwar', 'Bharuch']);
+
+    const client = {};
+    await signup(client);
+    const b = (await call(routes.bookings, { method: 'POST', jar: client, body: booking({ drop: 'Dahej SEZ, Bharuch' }) })).body.booking;
+    const act = body => call(routes.adminBookings, { method: 'PATCH', jar: admin, body: { id: b.id, ...body } });
+    await act({ action: 'assign', driverId: 'd1' });
+    await act({ action: 'advance' });
+    r = await act({ action: 'checkpoint', kind: 'arrived', city: 'Daman' });
+    expect(r.body.fields.city).toBe('Choose a city between pickup and drop: Kim, Ankleshwar');
+    expect((await act({ action: 'checkpoint', kind: 'arrived', city: 'Kim' })).status).toBe(200);
+
+    const staff = {};
+    await call(routes.adminStaff, { method: 'POST', jar: admin, body: { name: 'Sam', email: 'sam@tac.in', password: 'staff-password-1', role: 'staff' } });
+    await call(routes.adminLogin, { method: 'POST', jar: staff, body: { email: 'sam@tac.in', password: 'staff-password-1' } });
+    expect((await call(routes.adminMe, { method: 'POST', jar: staff, body: { action: 'savePlaces', cities: [{ name: 'X', areas: ['Y'] }] } })).status).toBe(403);
+  });
+
   test('owners set the business details printed on receipts', async () => {
     let r = await call(routes.auth, { method: 'GET' });
     expect(r.body.business).toEqual({ name: 'TAC Logistics', address: '', phone: '', email: '', gstin: '' });

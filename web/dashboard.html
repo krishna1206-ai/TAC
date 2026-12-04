@@ -1083,19 +1083,25 @@
   }
 
   // ---------- pickup / drop: city and area dropdowns + building/street ----------
-  // Cities and areas TAC serves. "Other" lets the client type any place.
-  const CITY_AREAS = {
-    Surat: ['Adajan', 'Althan', 'Athwa', 'Bhatar', 'Citylight', 'Hazira', 'Kamrej', 'Katargam', 'Kosad', 'Limbayat', 'Magdalla',
-      'Pal', 'Pandesara GIDC', 'Piplod', 'Ring Road', 'Sachin GIDC', 'Sarthana', 'Udhna', 'Varachha', 'Vesu'],
-    Navsari: ['Eru', 'Jalalpore', 'Kabilpore', 'Lunsikui', 'Navsari GIDC', 'Station Road', 'Vijalpore'],
-    Valsad: ['Abrama', 'Dharampur Road', 'Halar', 'Pardi', 'Tithal Road', 'Valsad GIDC'],
-    Vapi: ['Balitha', 'Chala', 'Chanod', 'Daman Road', 'Koparli Road', 'Vapi GIDC', 'Vapi Town'],
-    Silvassa: ['Dadra', 'Khadoli', 'Masat', 'Naroli', 'Silvassa Town'],
-    Bharuch: ['Bharuch GIDC', 'Dahej SEZ', 'Link Road', 'Shaktinagar', 'Station Road', 'Zadeshwar'],
-    Ankleshwar: ['Ankleshwar GIDC', 'Ankleshwar Town', 'Jhagadia GIDC', 'Old NH 8', 'Panoli GIDC'],
-    Vadodara: ['Alkapuri', 'Gotri', 'Makarpura GIDC', 'Manjalpur', 'Nandesari GIDC', 'Por GIDC', 'Sama', 'Waghodia Road'],
-    Ahmedabad: ['Aslali', 'Changodar', 'Maninagar', 'Naroda GIDC', 'Narol', 'Navrangpura', 'Odhav', 'Sanand GIDC', 'SG Highway', 'Vatva GIDC'],
+  // Cities and areas TAC serves, in road order (Settings → Cities in the admin panel; loaded from
+  // /api/auth, this list is only the fallback). "Other" lets the client type any place.
+  let CITY_AREAS = {
+    Surat: ['Adajan', 'Althan', 'Athwa', 'Bhatar', 'Citylight', 'Hazira', 'Kamrej', 'Katargam', 'Kosad', 'Limbayat', 'Magdalla',
+      'Pal', 'Pandesara GIDC', 'Piplod', 'Ring Road', 'Sachin GIDC', 'Sarthana', 'Udhna', 'Varachha', 'Vesu'],
+    Navsari: ['Eru', 'Jalalpore', 'Kabilpore', 'Lunsikui', 'Navsari GIDC', 'Station Road', 'Vijalpore'],
+    Valsad: ['Abrama', 'Dharampur Road', 'Halar', 'Pardi', 'Tithal Road', 'Valsad GIDC'],
+    Vapi: ['Balitha', 'Chala', 'Chanod', 'Daman Road', 'Koparli Road', 'Vapi GIDC', 'Vapi Town'],
+    Silvassa: ['Dadra', 'Khadoli', 'Masat', 'Naroli', 'Silvassa Town'],
+    Bharuch: ['Bharuch GIDC', 'Dahej SEZ', 'Link Road', 'Shaktinagar', 'Station Road', 'Zadeshwar'],
+    Ankleshwar: ['Ankleshwar GIDC', 'Ankleshwar Town', 'Jhagadia GIDC', 'Old NH 8', 'Panoli GIDC'],
+    Vadodara: ['Alkapuri', 'Gotri', 'Makarpura GIDC', 'Manjalpur', 'Nandesari GIDC', 'Por GIDC', 'Sama', 'Waghodia Road'],
+    Ahmedabad: ['Aslali', 'Changodar', 'Maninagar', 'Naroda GIDC', 'Narol', 'Navrangpura', 'Odhav', 'Sanand GIDC', 'SG Highway', 'Vatva GIDC'],
   };
+  function applyPlaces(p) {
+    if (!p || !Array.isArray(p.cities) || !p.cities.length) return;
+    CITY_AREAS = Object.fromEntries(p.cities.map(c => [c.name, c.areas]));
+    ['pickup', 'drop'].forEach(side => setPlace(side, placeOf(side).text)); // keep what's already chosen
+  }
   const OTHER = '__other';
   const opt = (v, t, sel) => `<option value="${esc(v)}"${sel ? ' selected' : ''}>${esc(t)}</option>`;
   const pl = (side, part) => $(`b-${side}-${part}`);
@@ -1450,6 +1456,7 @@
   (async () => {
     const [me, bookings, tickets, rates] = await Promise.all([api('/api/me'), api('/api/bookings'), api('/api/tickets'), api('/api/auth')]);
     if (rates.ok) applyRates(rates.data.rates);
+    if (rates.ok) applyPlaces(rates.data.places);
     if (tickets.ok) TICKETS = tickets.data.tickets;
     if (!me.ok || !bookings.ok) {
       if (me.status !== 401 && bookings.status !== 401) $('views').insertAdjacentHTML('afterbegin',

@@ -160,6 +160,24 @@
   .rate-grid input:focus { border-color:var(--orange); }
   .rate-grid input[aria-invalid="true"] { border-color:var(--error); }
   .field-err { color:var(--error); font-size:13px; margin-top:8px; }
+  .stabs { display:flex; flex-wrap:wrap; gap:6px; margin-top:14px; padding-bottom:4px; }
+  .stabs button { height:32px; padding:0 12px; border-radius:999px; border:1px solid var(--ring); background:none; color:var(--muted);
+                  font:600 13px/1 inherit; cursor:pointer; }
+  .stabs button[aria-selected="true"] { background:var(--orange); border-color:var(--orange); color:var(--bg); }
+  section.stab[hidden] { display:none; }
+  .place { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:8px; }
+  .place [hidden] { display:none; }
+  .pc-city { border:1px solid var(--ring); border-radius:12px; padding:0 12px; margin-top:8px; }
+  .pc-city[open] { padding-bottom:12px; }
+  .pc-city summary { display:flex; align-items:center; gap:8px; min-height:48px; cursor:pointer; list-style:none; }
+  .pc-city summary::-webkit-details-marker { display:none; }
+  .pc-sum { flex:1; min-width:0; display:flex; flex-direction:column; }
+  .pc-sum strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .pc-sum .subtle { font-size:12px; }
+  .pc-mv { height:32px; width:36px; padding:0; }
+  .pc-mv:disabled { opacity:.35; }
+  .pc-e { color:var(--error); font-size:13px; margin-top:6px; }
+  .pc-e:empty { display:none; }
   .field-err:empty { display:none; }
   .fare-row input[aria-invalid="true"] { border-color:var(--error); }
   .paid-box { display:flex; align-items:center; gap:12px; flex-wrap:wrap; padding:12px 14px; border:1px solid color-mix(in srgb, var(--success) 40%, transparent); border-radius:14px; background:color-mix(in srgb, var(--success) 8%, transparent); }
@@ -451,8 +469,8 @@ const VEHICLE_CAP = { mini: 750, pickup: 1500, truck14: 4000, truck19: 9000, con
 const GOODS = ['Textiles', 'Electronics', 'Furniture', 'Food items', 'Machinery', 'Other'];
 const SLOTS = ['8 – 11 AM', '11 AM – 2 PM', '2 – 5 PM', '5 – 8 PM'];
 const PAYMENTS = ['Cash', 'UPI', 'Card'];
-// Served cities in road order (same as api/_lib/catalog.js). Stops must lie between pickup and drop.
-const ROUTE = ['Silvassa', 'Vapi', 'Valsad', 'Navsari', 'Surat', 'Ankleshwar', 'Bharuch', 'Vadodara', 'Ahmedabad'];
+// Main-road cities in road order (Settings → Cities; replaced from /api/auth). Stops must lie between pickup and drop.
+let ROUTE = ['Silvassa', 'Vapi', 'Valsad', 'Navsari', 'Surat', 'Ankleshwar', 'Bharuch', 'Vadodara', 'Ahmedabad'];
 const routeCity = addr => ROUTE.find(c => c.toLowerCase() === String(addr || '').split(',').pop().trim().toLowerCase()) || '';
 /** Cities between two addresses in travel order, or null when either city isn't on the route. */
 function citiesBetween(from, to) {
@@ -486,6 +504,7 @@ async function loadData() {
   const [b, d, c, t] = all;
   if (rates.ok) applyRates(rates.data.rates);
   if (rates.ok && rates.data.business) BUSINESS = rates.data.business;
+  if (rates.ok) applyPlaces(rates.data.places);
   if (all.some(r => r.status === 401)) { showLogin('Your session has ended. Please sign in again.'); return null; }
   const bad = all.find(r => !r.ok);
   if (bad) { toast(bad.data.message || "Couldn't load the latest data."); return null; }
@@ -668,6 +687,9 @@ function openAccount() {
     <div class="drawer" role="dialog" aria-modal="true" aria-labelledby="ac-title">
       <header><h2 id="ac-title">Settings</h2><button class="x" data-close aria-label="Close">✕</button></header>
       <p class="muted">Signed in as ${esc(ADMIN_EMAIL)} · ${isOwner() ? 'Owner' : 'Staff'}</p>
+      ${isOwner() ? `<div class="stabs" role="tablist" aria-label="Settings">${SETTINGS_TABS.map(([k, t]) =>
+        `<button type="button" role="tab" data-stab="${k}" aria-selected="${k === settingsTab}">${t}</button>`).join('')}</div>` : ''}
+      <section class="stab" data-stab="account">
       <h3>Change password</h3>
       <form id="pw-form" novalidate>
         <input type="email" autocomplete="username" value="${esc(ADMIN_EMAIL)}" hidden>
@@ -679,23 +701,30 @@ function openAccount() {
       <h3>Forgot the password?</h3>
       ${ME.main ? `<p class="muted">On your computer, run <code>node scripts/setup-admin-on-vercel.js</code> in the project folder, then redeploy on Vercel.
         The password you set there replaces the one set here.</p>` : '<p class="muted">Ask an owner to set a new one for you (Settings → Staff).</p>'}
-      ${isOwner() ? `<h3>Staff</h3>
+      <h3>Sign out</h3>
+      <div class="actions"><button class="btn danger" type="button" id="ac-signout">Sign out</button></div>
+      </section>
+      ${isOwner() ? `<section class="stab" data-stab="staff"><h3>Staff</h3>
       <div id="st-list"><p class="muted">Loading…</p></div>
-      <div class="actions" style="margin-top:10px"><button class="btn" type="button" id="st-add">+ Add staff</button></div>
-      ${pricesSection()}
-      ${businessSection()}
-      ${smsSection()}
-      ${emailSection()}
+      <div class="actions" style="margin-top:10px"><button class="btn" type="button" id="st-add">+ Add staff</button></div></section>
+      <section class="stab" data-stab="prices">${pricesSection()}</section>
+      <section class="stab" data-stab="cities">${citiesSection()}</section>
+      <section class="stab" data-stab="business">${businessSection()}</section>
+      <section class="stab" data-stab="messages">${smsSection()}${emailSection()}</section>
+      <section class="stab" data-stab="data">
       <h3>Delete test data</h3>
       ${ME.testDataClearedAt ? `<p class="muted">Done on ${esc(new Date(ME.testDataClearedAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }))}.</p>` : ''}
       <p class="muted">Deletes all bookings, support requests and sample drivers. Can't be undone.</p>
       <form id="clr-form" novalidate>
         ${dfield('clr-confirm', 'Type DELETE to confirm', '<input id="clr-confirm" autocomplete="off" maxlength="10" placeholder="DELETE">', 'confirm')}
         <div class="actions" style="margin-top:10px"><button class="btn danger" type="submit">Delete test data</button></div>
-      </form>` : ''}
-      <h3>Sign out</h3>
-      <div class="actions"><button class="btn danger" type="button" id="ac-signout">Sign out</button></div>
+      </form></section>` : ''}
     </div>`;
+  showSettingsTab(isOwner() ? settingsTab : 'account');
+  document.querySelector('.stabs')?.addEventListener('click', e => {
+    const t = e.target.closest('[data-stab]');
+    if (t) showSettingsTab(t.dataset.stab);
+  });
   const form = $('pw-form');
   form.addEventListener('submit', async e => {
     e.preventDefault();
@@ -720,6 +749,7 @@ function openAccount() {
     loadStaff();
     bindPricesForm();
     bindBusinessForm();
+    bindCitiesForm();
     bindSmsForm();
     bindEmailForm();
     $('clr-form').addEventListener('submit', async e => {
@@ -738,7 +768,16 @@ function openAccount() {
       loadData();
     });
   }
-  $('pw-cur').focus();
+  if (settingsTab === 'account' || !isOwner()) $('pw-cur').focus();
+}
+// Settings tabs (owners); staff only have Account. The last tab opened is remembered.
+const SETTINGS_TABS = [['account', 'Password'], ['prices', 'Prices'], ['staff', 'Staff'], ['cities', 'Cities'],
+  ['business', 'Business'], ['messages', 'SMS & email'], ['data', 'Test data']];
+let settingsTab = 'account';
+function showSettingsTab(key) {
+  settingsTab = key;
+  document.querySelectorAll('.drawer section.stab').forEach(s => (s.hidden = s.dataset.stab !== key));
+  document.querySelectorAll('.stabs [data-stab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.stab === key)));
 }
 
 /** " · SMS sent to the client" etc., from the server's sms result (nothing when SMS is off). */
@@ -855,6 +894,181 @@ function bindBusinessForm() {
     if (!r.ok) return showFieldErrors(form, r.data.fields || {});
     BUSINESS = r.data.business;
     toast('Business details saved.');
+  });
+}
+
+/* ---------------- cities and areas (Settings → Cities; same list as the client's booking form) ---------------- */
+// Filled from GET /api/auth. ROUTE: main-road cities in road order (stops lie between pickup and drop).
+let PLACES = { cities: [] };
+let CITY_AREAS = {};
+function applyPlaces(p) {
+  if (!p || !Array.isArray(p.cities)) return;
+  PLACES = p;
+  CITY_AREAS = Object.fromEntries(p.cities.map(c => [c.name, c.areas]));
+  ROUTE = p.cities.filter(c => c.onRoute).map(c => c.name);
+}
+
+// City / area dropdowns + building line, like the client's form. "Other" lets you type any place.
+const OTHER = '__other';
+const popt = (v, t, sel) => `<option value="${esc(v)}"${sel ? ' selected' : ''}>${esc(t)}</option>`;
+function placeField(key, label, err) {
+  return `<div class="dfield" data-place="${key}"><label for="${key}-city">${label}</label>
+    <div class="place">
+      <select id="${key}-city" aria-label="${label}: city"></select>
+      <select id="${key}-area" aria-label="${label}: area"></select>
+      <input id="${key}-cityx" placeholder="City name" maxlength="40" aria-label="${label}: city name" hidden>
+      <input id="${key}-areax" placeholder="Area name" maxlength="50" aria-label="${label}: area name" hidden>
+    </div>
+    <input id="${key}" maxlength="120" placeholder="Building, street, landmark" aria-label="${label}: building, street, landmark">
+    <p class="derr" data-err="${err}"></p></div>`;
+}
+function placeCityChanged(key, area = '') {
+  const city = $(key + '-city').value, other = city === OTHER;
+  $(key + '-area').innerHTML = popt('', city ? 'Area' : 'Choose city first', !area)
+    + (CITY_AREAS[city] || []).map(a => popt(a, a, a === area)).join('') + (city ? popt(OTHER, 'Other area', area === OTHER) : '');
+  $(key + '-area').disabled = !city;
+  $(key + '-area').hidden = other;
+  $(key + '-cityx').hidden = !other;
+  $(key + '-areax').hidden = !(other || area === OTHER);
+}
+/** Fills the fields from "Building, Area, City" and wires them up. */
+function bindPlace(key, text) {
+  const parts = String(text || '').split(',').map(x => x.trim()).filter(Boolean);
+  const known = Object.keys(CITY_AREAS).find(c => c.toLowerCase() === (parts.at(-1) || '').toLowerCase());
+  let city = '', area = '', cityx = '', areax = '';
+  if (known) {
+    city = known; parts.pop();
+    const a = CITY_AREAS[known].find(x => x.toLowerCase() === (parts.at(-1) || '').toLowerCase());
+    if (a) { area = a; parts.pop(); } else if (parts.length >= 2) { area = OTHER; areax = parts.pop(); }
+  } else if (parts.length >= 3) {
+    city = OTHER; cityx = parts.pop(); areax = parts.pop();
+  }
+  $(key + '-city').innerHTML = popt('', 'City', !city) + Object.keys(CITY_AREAS).map(c => popt(c, c, c === city)).join('')
+    + popt(OTHER, 'Other city', city === OTHER);
+  placeCityChanged(key, area);
+  $(key + '-cityx').value = cityx;
+  $(key + '-areax').value = areax;
+  $(key).value = parts.join(', ');
+  // Clear this field's error as soon as it changes.
+  const box = document.querySelector(`[data-place="${key}"]`);
+  const clear = () => { box.classList.remove('invalid'); box.querySelector('.derr').textContent = ''; };
+  box.addEventListener('input', clear);
+  box.addEventListener('change', clear);
+  $(key + '-city').addEventListener('change', () => { placeCityChanged(key); if ($(key + '-city').value === OTHER) $(key + '-cityx').focus(); });
+  $(key + '-area').addEventListener('change', () => {
+    const o = $(key + '-area').value === OTHER;
+    $(key + '-areax').hidden = !o;
+    if (o) $(key + '-areax').focus();
+  });
+}
+/** { text: "Building, Area, City", bad: message or '' } */
+function placeValue(key, name) {
+  const cityV = $(key + '-city').value;
+  const city = cityV === OTHER ? $(key + '-cityx').value.trim() : cityV;
+  const areaV = cityV === OTHER ? OTHER : $(key + '-area').value;
+  const area = areaV === OTHER ? $(key + '-areax').value.trim() : areaV;
+  const line = $(key).value.trim();
+  const bad = !cityV || (cityV === OTHER && city.length < 2) ? `Choose the ${name} city`
+    : !areaV || (areaV === OTHER && area.length < 2) ? `Choose the ${name} area`
+    : line.length < 3 ? 'Enter the building, street or landmark' : '';
+  return { text: [line, area.replace(/,/g, ' '), city.replace(/,/g, ' ')].map(x => x.trim()).filter(Boolean).join(', '), bad };
+}
+
+// Settings → Cities: a card per city (name, areas, on the main road), in road order.
+let PLACE_DRAFT = null;
+function citiesSection() {
+  PLACE_DRAFT = PLACES.cities.map(c => ({ ...c, areas: [...c.areas] }));
+  return `<h3>Cities &amp; areas</h3>
+    <p class="hint">Keep them in road order. Cities on the main road are offered as stops between pickup and drop.</p>
+    <form id="pc-form" novalidate>
+      <div id="pc-list"></div>
+      <div class="actions" style="margin-top:10px"><button class="btn" type="button" id="pc-add">+ Add city</button></div>
+      <p class="field-err" id="pc-err"></p>
+      <div class="actions" style="margin-top:12px"><button class="btn primary" type="submit">Save cities</button></div>
+    </form>`;
+}
+const areasOf = s => s.split(/[,\n]/).map(x => x.replace(/\s+/g, ' ').trim()).filter(Boolean);
+function readPlaceDraft() {
+  document.querySelectorAll('#pc-list .pc-city').forEach((el, i) => {
+    PLACE_DRAFT[i] = {
+      name: el.querySelector('.pc-name').value,
+      areas: areasOf(el.querySelector('.pc-areas').value),
+      onRoute: el.querySelector('.pc-route').checked,
+      open: el.open,
+    };
+  });
+}
+function renderPlaceDraft(focusIndex) {
+  const n = PLACE_DRAFT.length;
+  $('pc-list').innerHTML = PLACE_DRAFT.map((c, i) => `
+    <details class="pc-city" data-i="${i}" ${c.open ? 'open' : ''}>
+      <summary><span class="pc-sum"><strong>${esc(c.name || 'New city')}</strong>
+        <span class="subtle">${c.areas.length} area${c.areas.length === 1 ? '' : 's'}${c.onRoute ? ' · main road' : ''}</span></span>
+        <button class="btn pc-mv" type="button" data-mv="-1" aria-label="Move ${esc(c.name)} up" ${i ? '' : 'disabled'}>↑</button>
+        <button class="btn pc-mv" type="button" data-mv="1" aria-label="Move ${esc(c.name)} down" ${i < n - 1 ? '' : 'disabled'}>↓</button></summary>
+      <div class="dfield"><label>City name</label><input class="pc-name" maxlength="40" value="${esc(c.name)}"></div>
+      <div class="dfield"><label>Areas (separate with commas)</label><textarea class="pc-areas" rows="3" maxlength="4000">${esc(c.areas.join(', '))}</textarea></div>
+      <label class="check"><input type="checkbox" class="pc-route" ${c.onRoute ? 'checked' : ''}> On the main road</label>
+      <p class="derr pc-e"></p>
+      <div class="actions" style="margin-top:8px"><button class="btn danger pc-rm" type="button">Remove ${esc(c.name || 'city')}</button></div>
+    </details>`).join('');
+  if (focusIndex != null) document.querySelector(`#pc-list .pc-city[data-i="${focusIndex}"] .pc-name`)?.focus();
+}
+function bindCitiesForm() {
+  if (!$('pc-form')) return;
+  renderPlaceDraft();
+  $('pc-list').addEventListener('click', e => {
+    const card = e.target.closest('.pc-city');
+    if (!card) return;
+    const i = Number(card.dataset.i);
+    const mv = e.target.closest('[data-mv]');
+    if (mv) {
+      e.preventDefault(); // don't open/close the card
+      readPlaceDraft();
+      const j = i + Number(mv.dataset.mv);
+      [PLACE_DRAFT[i], PLACE_DRAFT[j]] = [PLACE_DRAFT[j], PLACE_DRAFT[i]];
+      renderPlaceDraft();
+      document.querySelector(`#pc-list .pc-city[data-i="${j}"] [data-mv="${mv.dataset.mv}"]:not(:disabled)`)?.focus();
+    } else if (e.target.closest('.pc-rm')) {
+      readPlaceDraft();
+      PLACE_DRAFT.splice(i, 1);
+      renderPlaceDraft();
+    }
+  });
+  $('pc-add').addEventListener('click', () => {
+    readPlaceDraft();
+    PLACE_DRAFT.push({ name: '', areas: [], onRoute: true, open: true });
+    renderPlaceDraft(PLACE_DRAFT.length - 1);
+  });
+  $('pc-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const form = e.currentTarget;
+    readPlaceDraft();
+    document.querySelectorAll('#pc-list .pc-e').forEach(p => (p.textContent = ''));
+    $('pc-err').textContent = '';
+    busyButton(form, true);
+    const r = await adminCall('/api/admin/me', 'POST', { action: 'savePlaces', cities: PLACE_DRAFT.map(({ open, ...c }) => c) });
+    busyButton(form, false);
+    if (!r.ok) {
+      const f = r.data.fields || {};
+      if (f.cities) $('pc-err').textContent = f.cities;
+      let first = null;
+      Object.entries(f).forEach(([k, msg]) => {
+        const [i] = k.split('.');
+        const card = document.querySelector(`#pc-list .pc-city[data-i="${i}"]`);
+        if (!card || !msg) return;
+        card.open = true;
+        const p = card.querySelector('.pc-e');
+        p.textContent = p.textContent ? p.textContent + ' · ' + msg : msg;
+        first = first || card;
+      });
+      if (first) { first.scrollIntoView({ block: 'center' }); if (!f.cities) $('pc-err').textContent = 'Fix the cities marked in red.'; }
+      return;
+    }
+    applyPlaces(r.data.places);
+    PLACE_DRAFT = PLACES.cities.map(c => ({ ...c, areas: [...c.areas] }));
+    renderPlaceDraft();
+    toast('Cities saved. The booking forms use them now.');
   });
 }
 
@@ -1611,8 +1825,8 @@ function openBookingForm(id, presetClientId) {
       <p class="muted">${b ? 'Trip details can change until pickup. The client sees the changes.' : 'Book a vehicle for a client. Registered clients see it in their app.'}</p>
       <form id="booking-form" novalidate>
         ${clientPart}
-        ${dfield('bf-pickup', 'Pickup address', `<input id="bf-pickup" maxlength="200" value="${esc(b?.from || '')}">`, 'pickup')}
-        ${dfield('bf-drop', 'Drop address', `<input id="bf-drop" maxlength="200" value="${esc(b?.to || '')}">`, 'drop')}
+        ${placeField('bf-pickup', 'Pickup address', 'pickup')}
+        ${placeField('bf-drop', 'Drop address', 'drop')}
         <div class="drow">
           ${dfield('bf-goods', 'Goods', `<select id="bf-goods"><option value="">Choose…</option>${options(GOODS, b?.goods)}</select>`, 'goods')}
           ${dfield('bf-weight', 'Weight (kg)', `<input id="bf-weight" type="number" min="1" max="100000" inputmode="numeric" value="${esc(b?.weightKg || '')}">`, 'weight')}
@@ -1636,12 +1850,16 @@ function openBookingForm(id, presetClientId) {
       </form>
     </div>`;
 
+  bindPlace('bf-pickup', b?.from || '');
+  bindPlace('bf-drop', b?.to || '');
   $('bf-client-id')?.addEventListener('change', e => ($('bf-walkin').hidden = !!e.target.value));
   $('booking-form').addEventListener('submit', async e => {
     e.preventDefault();
     const form = e.target;
+    const pickup = placeValue('bf-pickup', 'pickup'), drop = placeValue('bf-drop', 'drop');
+    if (pickup.bad || drop.bad) return showFieldErrors(form, { pickup: pickup.bad, drop: drop.bad });
     const body = {
-      pickup: $('bf-pickup').value, drop: $('bf-drop').value, goods: $('bf-goods').value,
+      pickup: pickup.text, drop: drop.text, goods: $('bf-goods').value,
       weightKg: Number($('bf-weight').value), vehicleId: $('bf-vehicle').value,
       date: $('bf-date').value, slot: $('bf-slot').value, payment: $('bf-pay').value,
       helper: $('bf-helper').checked, instructions: $('bf-instr').value,
@@ -1667,7 +1885,7 @@ function openBookingForm(id, presetClientId) {
     toast((b ? `${saved.id} updated` : `${saved.id} created for ${saved.client}`) + smsNote(r.data.sms));
     openDrawer(saved.id);
   });
-  ($('bf-client-id') || $('bf-client') || $('bf-pickup')).focus();
+  ($('bf-client-id') || $('bf-client') || $('bf-pickup-city')).focus();
 }
 
 async function deleteBooking(id) {

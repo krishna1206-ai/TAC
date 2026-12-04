@@ -20,6 +20,7 @@
 const { route, fail, str, check } = require('../_lib/app');
 const { SELECT, forAdmin, parseHistory, stage, NEXT, tripFields, insertBooking, fareFor, rupees, cancelReason } = require('../_lib/bookings');
 const { PAYMENTS, CANCEL_REASONS_TAC, citiesBetween } = require('../_lib/catalog');
+const { getPlaces, routeOf } = require('../_lib/places');
 const { sendSms } = require('../_lib/sms');
 const { getRates, snapshot } = require('../_lib/rates');
 
@@ -156,7 +157,7 @@ async function change({ db, body, admin }) {
     const city = str(body, 'city', 40).replace(/\s+/g, ' ').replace(/,/g, '');
     const kind = body.kind === 'dispatched' ? 'dispatched' : body.kind === 'arrived' ? 'arrived' : '';
     // Only cities on the road between pickup and drop (any city if either end is off the route).
-    const between = citiesBetween(r.from_addr, r.to_addr);
+    const between = citiesBetween(r.from_addr, r.to_addr, routeOf(await getPlaces(db)));
     if (between && !between.length) fail(409, 'no_stops', { message: 'There are no cities between pickup and drop.' });
     check({
       city: city.length < 2 ? 'Choose the city'

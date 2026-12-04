@@ -11,6 +11,8 @@
 //         change the prices (new bookings only; each booking keeps its prices from when it was made).
 //   POST  /api/admin/me  { action: 'saveBusiness', name, address, phone, email, gstin }  owners: the business
 //         details printed on receipts.
+//   POST  /api/admin/me  { action: 'savePlaces', cities: [{ name, areas: [...], onRoute }] }  owners: the cities and
+//         areas clients choose from, in road order (main-road cities give the stops between pickup and drop).
 //   POST  /api/admin/me  { action: 'clearTestData', confirm: 'DELETE' }  owners: delete all bookings,
 //         support requests and the sample drivers before going live (client accounts stay).
 const auth = require('../_lib/auth');
@@ -21,6 +23,7 @@ const { sendEmail, emailStatus, resetEmail, isAddress } = require('../_lib/email
 const { STARTER_DRIVERS } = require('../_lib/db');
 const { saveRates } = require('../_lib/rates');
 const { saveBusiness } = require('../_lib/business');
+const { savePlaces } = require('../_lib/places');
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -88,6 +91,7 @@ async function testSms(ctx) {
   const { body } = ctx;
   if (body.action === 'clearTestData') return clearTestData(ctx);
   if (body.action === 'saveRates') return { rates: await saveRates(ctx.db, body) };
+  if (body.action === 'savePlaces') return { places: await savePlaces(ctx.db, body) };
   if (body.action === 'saveBusiness') return { business: await saveBusiness(ctx.db, body) };
   if (body.action === 'testEmail') return testEmail({ body });
   if (body.action !== 'testSms') fail(400, 'bad_request');

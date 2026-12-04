@@ -192,6 +192,12 @@ returns the current prices for the booking form and Terms page. Each booking sto
 was made (`rate_base`, `rate_per_km`, `rate_help`), so a price change never changes an existing booking's fare
 (changing a booking's vehicle takes the current prices).
 
+**Cities and areas:** owners edit the served cities, their areas and the road order in Settings → Cities
+(`settings` key `places`; defaults in `api/_lib/places.js`; returned by `GET /api/auth`). The client's booking
+form and the admin's New booking form offer them as City / Area dropdowns ("Other" for anything else). Cities
+marked "On the main road" give the stops between pickup and drop, in list order. Settings is split into tabs
+(Password, Prices, Staff, Cities, Business, SMS & email, Test data); staff see only Password.
+
 **Receipts (PDF):** `web/receipt.html?id=TAC-B…` shows an invoice (fare set, not paid) or a receipt (paid)
 for a booking: charges from the booking's prices and distance, with any difference from the final fare as a
 discount or other charges. Clients open it from the shipment ("Download receipt"), staff from the booking
