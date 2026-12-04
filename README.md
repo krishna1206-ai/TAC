@@ -192,6 +192,15 @@ returns the current prices for the booking form and Terms page. Each booking sto
 was made (`rate_base`, `rate_per_km`, `rate_help`), so a price change never changes an existing booking's fare
 (changing a booking's vehicle takes the current prices).
 
+**Driver app:** `web/driver.html`. On the Drivers page, TAC sets a driver's app password (or turns
+access off); the driver logs in with their phone number (any form) and that password (`POST /api/auth`
+`driverLogin`, cookie `tac_driver`). They see their current trip (pickup and drop with map links, client
+name and call button, goods, notes, the fare to collect) and move it on: picked up, stops on the way
+(main-road cities between pickup and drop), reached city, reached center, out for delivery, delivered.
+The big button needs two taps. `GET/PATCH /api/bookings?as=driver` use the same rules as the admin panel
+(`api/_lib/tripActions.js`), so the client gets the same SMS and journey; the admin history shows
+"Name (driver)". A new password or turning access off signs the driver out.
+
 **Cities and areas:** owners edit the served cities, their areas and the road order in Settings → Cities
 (`settings` key `places`; defaults in `api/_lib/places.js`; returned by `GET /api/auth`). The client's booking
 form and the admin's New booking form offer them as City / Area dropdowns ("Other" for anything else). Cities

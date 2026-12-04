@@ -211,6 +211,28 @@ function clientSession(req, secret) {
   return payload && payload.role === 'client' && typeof payload.sub === 'string' ? payload : null;
 }
 
+/* ---------------- driver sessions ---------------- */
+// Drivers sign in on /driver.html with their phone number and a password TAC sets for them
+// (Drivers page). Their own cookie, marked role "driver"; it never passes as a client or admin.
+const DRIVER_COOKIE = 'tac_driver';
+const DRIVER_SECONDS = 30 * 24 * 60 * 60; // 30 days
+
+function createDriverSession(driverId, secret, now = Date.now()) {
+  const iat = Math.floor(now / 1000);
+  return sign({ sub: driverId, role: 'driver', iat, exp: iat + DRIVER_SECONDS }, secret);
+}
+function driverCookie(req, token) {
+  return `${DRIVER_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${DRIVER_SECONDS}${isHttps(req) ? '; Secure' : ''}`;
+}
+function clearDriverCookie(req) {
+  return `${DRIVER_COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0${isHttps(req) ? '; Secure' : ''}`;
+}
+/** The signed-in driver's session { sub: driverId, iat, exp }, or null. */
+function driverSession(req, secret) {
+  const payload = verifyToken(getCookie(req, DRIVER_COOKIE), secret);
+  return payload && payload.role === 'driver' && typeof payload.sub === 'string' ? payload : null;
+}
+
 /** The signed-in client's user id, or null. */
 function currentUserId(req, secret) {
   const s = clientSession(req, secret);
@@ -243,6 +265,11 @@ module.exports = {
   createClientSession,
   clientCookie,
   clearClientCookie,
+  DRIVER_COOKIE,
+  createDriverSession,
+  driverCookie,
+  clearDriverCookie,
+  driverSession,
   clientSession,
   currentUserId,
 };

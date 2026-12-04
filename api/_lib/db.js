@@ -248,6 +248,8 @@ const ADDED_COLUMNS = [
   ['bookings', 'rate_per_km', 'INTEGER'],
   ['bookings', 'rate_help', 'INTEGER'],
   ['tickets', 'reply', 'TEXT'],
+  ['drivers', 'password_hash', 'TEXT'], // driver app (driver.html); none = no app access
+  ['drivers', 'pw_changed_at', 'BIGINT'], // driver sessions from before this are signed out
   ['tickets', 'replied_at', 'BIGINT'],
 ];
 

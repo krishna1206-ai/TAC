@@ -7,6 +7,8 @@
 //     DELETE: { auth: 'admin', owner: true, run: ... },   // owner only, not staff
 //   });
 // Admin routes get ctx.admin = { id, email, name, role: 'owner' | 'staff' }.
+// Driver routes (auth: 'driver') get ctx.driver (the drivers row). A file can serve drivers
+// as well with keys like 'GET:driver', used when the URL has ?as=driver.
 //
 // run() returns the JSON body (status 200) or [status, body, headers].
 // Throw fail(status, error, extra) to stop with an error response.
@@ -39,9 +41,9 @@ function query(req) {
 }
 
 function route(handlers) {
-  const allow = Object.keys(handlers).join(', ');
+  const allow = [...new Set(Object.keys(handlers).map(k => k.split(':')[0]))].join(', ');
   return async function handler(req, res) {
-    const h = handlers[req.method];
+    const h = (query(req).as === 'driver' && handlers[req.method + ':driver']) || handlers[req.method];
     if (!h) return auth.send(res, 405, { error: 'method_not_allowed' }, { Allow: allow });
     if (req.method !== 'GET' && !auth.sameOrigin(req)) return auth.send(res, 403, { error: 'forbidden' });
     try {
@@ -58,6 +60,9 @@ function route(handlers) {
         ctx.session = auth.clientSession(req, process.env.SESSION_SECRET);
         if (!ctx.session) fail(401, 'not_signed_in');
         ctx.userId = ctx.session.sub;
+      } else if (kind === 'driver') {
+        ctx.driverSession = auth.driverSession(req, process.env.SESSION_SECRET);
+        if (!ctx.driverSession) fail(401, 'not_signed_in');
       }
       if (req.method !== 'GET') {
         try {
@@ -97,6 +102,14 @@ function route(handlers) {
         if (!u || (u.pw_changed_at && Math.floor(Number(u.pw_changed_at) / 1000) > ctx.session.iat)) {
           return auth.send(res, 401, { error: 'not_signed_in' }, { 'Set-Cookie': auth.clearClientCookie(req) });
         }
+      }
+      if (ctx.driverSession) {
+        // Still a driver with app access, and signed in after their password was last set.
+        const [d] = await ctx.db('SELECT * FROM drivers WHERE id = $1 AND removed = 0', [ctx.driverSession.sub]);
+        if (!d || !d.password_hash || Math.floor(Number(d.pw_changed_at || 0) / 1000) > ctx.driverSession.iat) {
+          return auth.send(res, 401, { error: 'not_signed_in' }, { 'Set-Cookie': auth.clearDriverCookie(req) });
+        }
+        ctx.driver = d;
       }
       const out = await h.run(ctx);
       const [status, body, headers] = Array.isArray(out) ? out : [200, out];

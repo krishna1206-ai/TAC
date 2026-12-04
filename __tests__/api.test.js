@@ -635,6 +635,93 @@ describe('admin: delete test data', () => {
   });
 });
 
+describe('driver app', () => {
+  const D = '?as=driver';
+  async function giveApp(admin, id, password, extra = {}) {
+    const d = (await call(routes.adminDrivers, { jar: admin })).body.drivers.find(x => x.id === id);
+    return call(routes.adminDrivers, { method: 'PATCH', jar: admin, body: { id, name: d.name, phone: d.phone, vehicle: d.vehicle, plate: d.plate, password, ...extra } });
+  }
+
+  test('TAC gives a driver app access; they log in with their phone and run the trip', async () => {
+    const admin = await adminJar();
+    expect((await giveApp(admin, 'd1', 'short')).body.fields.password).toBe('Use at least 8 characters');
+    let r = await giveApp(admin, 'd1', 'driver-pass-1');
+    expect(r.status).toBe(200);
+    expect(r.body.driver.app).toBe(true);
+    expect(r.body.drivers.find(x => x.id === 'd2').app).toBeUndefined();
+
+    const drv = {};
+    expect((await call(routes.bookings, { url: '/api/bookings' + D, jar: drv })).status).toBe(401);
+    expect((await call(routes.auth, { method: 'POST', jar: drv, body: { action: 'driverLogin', phone: '9000000001', password: 'wrong-pass-1' } })).status).toBe(401);
+    expect((await call(routes.auth, { method: 'POST', jar: drv, body: { action: 'driverLogin', phone: '90000 00002', password: 'driver-pass-1' } })).status).toBe(401); // no app access
+    r = await call(routes.auth, { method: 'POST', jar: drv, body: { action: 'driverLogin', phone: '09000000001', password: 'driver-pass-1' } });
+    expect(r.status).toBe(200);
+    expect(r.body.driver.name).toBe('Ramesh Patel');
+    // A driver session is not a client session.
+    expect((await call(routes.bookings, { url: '/api/bookings', jar: drv })).status).toBe(401);
+
+    const client = {};
+    await signup(client);
+    const b = (await call(routes.bookings, { method: 'POST', jar: client, body: booking({ drop: 'Plot 2, Link Road, Bharuch' }) })).body.booking;
+    r = await call(routes.bookings, { url: '/api/bookings' + D, jar: drv });
+    expect(r.body.driver).toMatchObject({ name: 'Ramesh Patel', plate: 'GJ 05 AB 1234', vehicle: 'Mini truck' });
+    expect(r.body.trips).toEqual([]);
+    await call(routes.adminBookings, { method: 'PATCH', jar: admin, body: { id: b.id, action: 'assign', driverId: 'd1' } });
+    r = await call(routes.bookings, { url: '/api/bookings' + D, jar: drv });
+    const t = r.body.trips[0];
+    expect(t).toMatchObject({ id: b.id, from: 'Ring Road, Surat', to: 'Plot 2, Link Road, Bharuch', stage: 'assigned', next: 'Picked up', helper: true, payment: 'UPI', paid: false });
+    expect(t.fare).toBeUndefined();
+
+    const step = body => call(routes.bookings, { method: 'PATCH', url: '/api/bookings' + D, jar: drv, body: { id: b.id, ...body } });
+    expect((await step({ action: 'advance', stage: 'new' })).status).toBe(409); // screen was out of date
+    expect((await step({ action: 'cancel', stage: 'assigned' })).status).toBe(400); // drivers can't cancel
+    r = await step({ action: 'advance', stage: 'assigned' });
+    expect(r.status).toBe(200);
+    expect(r.body.trip).toMatchObject({ stage: 'picked', next: 'Reached city', stops: ['Ankleshwar'] });
+    expect((await step({ action: 'advance', stage: 'assigned' })).status).toBe(409); // double tap
+    expect((await step({ action: 'checkpoint', stage: 'picked', kind: 'arrived', city: 'Vadodara' })).status).toBe(422);
+    r = await step({ action: 'checkpoint', stage: 'picked', kind: 'arrived', city: 'Ankleshwar' });
+    expect(r.body.trip.history.at(-1).text).toBe('Arrived at Ankleshwar');
+    for (const st of ['picked', 'transit', 'center', 'out']) expect((await step({ action: 'advance', stage: st })).status).toBe(200);
+    r = await call(routes.bookings, { url: '/api/bookings' + D, jar: drv });
+    expect(r.body.trips).toEqual([]);
+    expect(r.body.done[0].id).toBe(b.id);
+    // The admin panel shows who did it; the client doesn't.
+    const adm = (await call(routes.adminBookings, { jar: admin })).body.bookings.find(x => x.id === b.id);
+    expect(adm.history.find(h => h.text === 'Picked up').by).toBe('Ramesh Patel (driver)');
+    const mine = (await call(routes.bookings, { jar: client })).body.bookings[0];
+    expect(mine.status).toBe('delivered');
+    expect(mine.history.every(h => h.by === undefined)).toBe(true);
+  });
+
+  test("drivers only see their own trips; a new password or removing access signs them out", async () => {
+    const admin = await adminJar();
+    await giveApp(admin, 'd1', 'driver-pass-1');
+    const drv = {};
+    await call(routes.auth, { method: 'POST', jar: drv, body: { action: 'driverLogin', phone: '+91 90000 00001', password: 'driver-pass-1' } });
+    const client = {};
+    await signup(client);
+    const b = (await call(routes.bookings, { method: 'POST', jar: client, body: booking() })).body.booking;
+    await call(routes.adminBookings, { method: 'PATCH', jar: admin, body: { id: b.id, action: 'assign', driverId: 'd2' } });
+    expect((await call(routes.bookings, { method: 'PATCH', url: '/api/bookings' + D, jar: drv, body: { id: b.id, action: 'advance', stage: 'assigned' } })).status).toBe(404);
+
+    // Same phone as another driver is refused (it's their log-in).
+    const d2 = (await call(routes.adminDrivers, { jar: admin })).body.drivers.find(x => x.id === 'd2');
+    let r = await call(routes.adminDrivers, { method: 'PATCH', jar: admin, body: { ...d2, phone: '9000000001' } });
+    expect(r.body.fields.phone).toBe('Ramesh Patel already has this phone number');
+
+    await new Promise(res => setTimeout(res, 1100)); // sessions are compared in whole seconds
+    await giveApp(admin, 'd1', 'driver-pass-2');
+    expect((await call(routes.bookings, { url: '/api/bookings' + D, jar: drv })).status).toBe(401);
+    await call(routes.auth, { method: 'POST', jar: drv, body: { action: 'driverLogin', phone: '9000000001', password: 'driver-pass-2' } });
+    expect((await call(routes.bookings, { url: '/api/bookings' + D, jar: drv })).status).toBe(200);
+    r = await giveApp(admin, 'd1', '', { appOff: true });
+    expect(r.body.driver.app).toBeUndefined();
+    expect((await call(routes.bookings, { url: '/api/bookings' + D, jar: drv })).status).toBe(401);
+    expect((await call(routes.auth, { method: 'POST', jar: drv, body: { action: 'driverLogin', phone: '9000000001', password: 'driver-pass-2' } })).status).toBe(401);
+  });
+});
+
 describe('admin: stops between cities', () => {
   test('arrived / dispatched only while on the way; client sees them in order', async () => {
     const client = {};

@@ -9,6 +9,8 @@
 //         code, signs out the client's other sessions and signs this browser in.
 //   POST /api/auth  { action: 'otp', contact }  sends a 6-digit log-in code the same way (SMS template
 //         MSG91_TEMPLATE_LOGIN). POST { action: 'otpLogin', contact, code } logs in with it.
+//   POST /api/auth  { action: 'driverLogin', phone, password }  driver app (web/driver.html): the password
+//         TAC set on the Drivers page. POST { action: 'driverLogout' } signs the driver out.
 //   GET  /api/auth  ->  { rates, business, places }  TAC's current prices, business details and served
 //        cities with their areas (public: booking form, Terms page, receipts, admin panel).
 // Success sets the tac_session cookie and returns the client's details.
@@ -159,7 +161,26 @@ async function otpLogin({ req, db, body }) {
   return signedIn(req, u.id, await loadMe(db, u.id));
 }
 
-const ACTIONS = { signup, login, forgot, reset, otp, otpLogin };
+// Drivers: phone number (in any form) + the password TAC set for them.
+async function driverLogin({ req, db, body }) {
+  const ten = smsNumber(str(body, 'phone', 30)).slice(2);
+  const pw = passwordOf(body);
+  if (!ten || !pw) {
+    await sleep(600);
+    fail(401, 'invalid_credentials');
+  }
+  const list = await db('SELECT id, name, phone, password_hash FROM drivers WHERE removed = 0 AND password_hash IS NOT NULL');
+  const d = list.find(x => smsNumber(x.phone).slice(2) === ten);
+  const ok = auth.verifyPassword(pw, d ? d.password_hash : DUMMY_HASH);
+  if (!d || !ok) {
+    await sleep(600); // slow down password guessing
+    fail(401, 'invalid_credentials');
+  }
+  const token = auth.createDriverSession(d.id, process.env.SESSION_SECRET);
+  return [200, { driver: { name: d.name } }, { 'Set-Cookie': auth.driverCookie(req, token) }];
+}
+
+const ACTIONS = { signup, login, forgot, reset, otp, otpLogin, driverLogin };
 
 module.exports = route({
   GET: { auth: 'none', run: async ({ db }) => ({ rates: await getRates(db), business: await getBusiness(db), places: await getPlaces(db) }) },
@@ -168,6 +189,7 @@ module.exports = route({
     run: ctx => {
       const action = ctx.body.action;
       if (action === 'logout') return [200, { ok: true }, { 'Set-Cookie': auth.clearClientCookie(ctx.req) }];
+      if (action === 'driverLogout') return [200, { ok: true }, { 'Set-Cookie': auth.clearDriverCookie(ctx.req) }];
       if (Object.hasOwn(ACTIONS, action)) return ACTIONS[action](ctx);
       return fail(400, 'bad_request');
     },

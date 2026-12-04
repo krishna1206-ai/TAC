@@ -1436,7 +1436,8 @@ function renderDrivers() {
         <span class="pill" style="color:${trip ? 'var(--amber)' : 'var(--success)'};border-color:currentColor">${trip ? 'On trip' : 'Available'}</span></header>
       <dl><dt>Vehicle no.</dt><dd>${esc(d.plate)}</dd><dt>Phone</dt><dd>${esc(d.phone)}</dd>
         <dt>Current trip</dt><dd>${trip ? `<a href="#bookings" data-open="${esc(trip.id)}" style="color:var(--orange)">${esc(trip.id)}</a>` : '—'}</dd>
-        <dt>Trips</dt><dd>${(d.trips || 0) + done}</dd></dl>
+        <dt>Trips</dt><dd>${(d.trips || 0) + done}</dd>
+        <dt>Driver app</dt><dd>${d.app ? '<span style="color:var(--success)">On</span>' : '<span class="subtle">Off</span>'}</dd></dl>
       <div class="drv-actions">
         <button class="btn" data-drv-edit="${esc(d.id)}">Edit</button>
         <button class="btn danger owner-only" data-drv-remove="${esc(d.id)}">Remove</button>
@@ -1494,6 +1495,12 @@ function openDriverForm(id) {
           ${trip ? `<p class="hint">Can't change while on ${esc(trip.id)}.</p>` : ''}</div>
         <div class="dfield"><label for="df-plate">Vehicle number</label>
           <input id="df-plate" autocomplete="off" maxlength="16" placeholder="GJ 05 AB 1234" value="${esc(d?.plate || '')}" style="text-transform:uppercase"><p class="derr" data-err="plate"></p></div>
+        <h3>Driver app</h3>
+        <p class="hint">${d?.app ? 'On. The driver logs in at <b>' + esc(location.host) + '/driver.html</b> with their phone number.'
+          : 'Off. Set a password to let them log in at <b>' + esc(location.host) + '/driver.html</b> with their phone number.'}</p>
+        <div class="dfield"><label for="df-pw">${d?.app ? 'New app password (leave empty to keep)' : 'App password (optional)'}</label>
+          <input id="df-pw" type="text" autocomplete="off" maxlength="200" placeholder="At least 8 characters"><p class="derr" data-err="password"></p></div>
+        ${d?.app ? '<label class="check" style="margin-top:8px"><input type="checkbox" id="df-appoff"> Turn off app access</label>' : ''}
         <div class="actions" style="margin-top:20px">
           <button class="btn primary" type="submit">${d ? 'Save changes' : 'Add driver'}</button>
           <button class="btn" type="button" data-close>Cancel</button>
@@ -1507,6 +1514,8 @@ function openDriverForm(id) {
     const phone = $('df-phone').value.trim();
     const vehicle = trip ? d.vehicle : $('df-vehicle').value;
     const plate = normPlate($('df-plate').value);
+    const password = $('df-pw').value;
+    const appOff = Boolean($('df-appoff')?.checked);
     const taken = activeDrivers().find(x => x.id !== d?.id && normPlate(x.plate) === plate);
     const errors = {
       name: name.length < 2 ? 'Enter the driver\'s full name' : '',
@@ -1514,6 +1523,7 @@ function openDriverForm(id) {
       vehicle: !VEHICLES[vehicle] ? 'Choose the vehicle type' : '',
       plate: !/^(?=.*[A-Z])(?=.*\d)[A-Z0-9 ]{6,13}$/.test(plate) ? 'Enter a valid vehicle number, e.g. GJ 05 AB 1234'
         : taken ? `${taken.name} already has this vehicle number` : '',
+      password: password && !appOff && password.length < 8 ? 'Use at least 8 characters' : '',
     };
     const showErrors = errs => document.querySelectorAll('#driver-form [data-err]').forEach(p => {
       p.textContent = errs[p.dataset.err] || '';
@@ -1526,12 +1536,12 @@ function openDriverForm(id) {
     // new details on their active trips straight away.
     const btn = e.target.querySelector('[type=submit]');
     btn.disabled = true;
-    const r = await api('/api/admin/drivers', { method: d ? 'PATCH' : 'POST', body: { id: d?.id, name, phone, vehicle, plate } });
+    const r = await api('/api/admin/drivers', { method: d ? 'PATCH' : 'POST', body: { id: d?.id, name, phone, vehicle, plate, password: appOff ? '' : password, appOff } });
     btn.disabled = false;
     if (r.status === 401) return showLogin('Your session has ended. Please sign in again.');
     if (!r.ok) return r.data.fields ? showErrors(r.data.fields) : toast(r.data.message || "Couldn't save the driver.");
     DRIVERS = r.data.drivers;
-    toast(`${name} ${d ? 'updated' : 'added'}`);
+    toast(`${name} ${d ? 'updated' : 'added'}` + (password && !appOff ? '. Tell them the app password yourself.' : appOff ? '. App access turned off.' : ''));
     closeDrawer();
     if (d) await loadData(); // bookings show the new details
     renderAll();
