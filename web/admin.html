@@ -758,13 +758,13 @@ function bindSmsForm() {
 function emailSection() {
   const on = ME.email_out && ME.email_out.configured;
   return `<h3>Email to clients</h3>
-    <p class="muted">${on ? 'On: password reset codes are emailed.' : 'Off: RESEND_API_KEY and EMAIL_FROM are not set in Vercel.'}</p>
+    <p class="muted">${on ? `On (${ME.email_out.provider === 'brevo' ? 'Brevo' : 'Resend'}): log-in and password reset codes are emailed.` : 'Off: set BREVO_API_KEY (or RESEND_API_KEY) and EMAIL_FROM in Vercel.'}</p>
     ${on ? `<form id="em-form" novalidate>
       <div class="fare-row">
         <label>Your email<input id="em-to" type="email" maxlength="120" placeholder="you@example.com"></label>
         <button class="btn" type="submit">Send test email</button>
       </div>
-      <p class="hint">Sends a sample reset email, to check the Resend setup.</p>
+      <p class="hint">Sends a sample reset email, to check the email setup.</p>
     </form>` : ''}
     <p class="hint">Clients who forget their password get a 6-digit code by email (and by SMS when that is on).</p>`;
 }
@@ -776,7 +776,7 @@ function bindEmailForm() {
     const r = await adminCall('/api/admin/me', 'POST', { action: 'testEmail', to: $('em-to').value });
     busyButton(form, false);
     if (!r.ok) return toast(Object.values(r.data.fields || {})[0] || "Couldn't send the test email.");
-    toast({ sent: 'Test email sent. Check your inbox (and spam).', failed: "Resend didn't accept it. Check the key, and that EMAIL_FROM uses a domain verified in Resend.", off: 'Email is off.' }[r.data.email] || r.data.email);
+    toast({ sent: 'Test email sent. Check your inbox (and spam).', failed: "The email service didn't accept it. Check the API key, and that EMAIL_FROM is a sender verified there.", off: 'Email is off.' }[r.data.email] || r.data.email);
   });
 }
 

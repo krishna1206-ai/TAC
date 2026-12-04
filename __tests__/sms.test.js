@@ -333,7 +333,7 @@ describe('forgot password by email (Resend)', () => {
 
     const admin = {};
     await call(routes.login, { jar: admin, body: { email: 'admin@tac.in', password: ADMIN_PASSWORD } });
-    expect((await call(routes.me, { method: 'GET', jar: admin })).body.email_out).toEqual({ configured: true });
+    expect((await call(routes.me, { method: 'GET', jar: admin })).body.email_out).toEqual({ configured: true, provider: 'resend' });
     r = await call(routes.me, { jar: admin, body: { action: 'testEmail', to: 'owner@example.com' } });
     expect(r.body.email).toBe('sent');
     expect(f.calls.at(-1).body.subject).toMatch(/^\[Test\] 123456/);
@@ -415,5 +415,30 @@ describe('log in with OTP', () => {
     const r = await call(routes.auth, { body: { action: 'otp', contact: 'asha@example.com' } });
     expect(r.status).toBe(503);
     expect(r.body.error).toBe('otp_off');
+  });
+});
+
+describe('email through Brevo', () => {
+  const { sendEmail, emailStatus } = require('../api/_lib/email');
+  test('Brevo is used when its key is set; sender parsed from EMAIL_FROM', async () => {
+    const f = fakeMsg91(201, { messageId: '<m1>' });
+    const env = { BREVO_API_KEY: 'xkeysib-test', RESEND_API_KEY: 're_unused', EMAIL_FROM: 'TAC Logistics <tac.office@gmail.com>' };
+    expect(emailStatus(env)).toEqual({ configured: true, provider: 'brevo' });
+    expect(await sendEmail(' asha@example.com ', '123456 is your TAC log-in code', 'Hello', { env, fetchImpl: f.fetchImpl })).toBe('sent');
+    expect(f.calls[0].url).toBe('https://api.brevo.com/v3/smtp/email');
+    expect(f.calls[0].headers['api-key']).toBe('xkeysib-test');
+    expect(f.calls[0].body).toEqual({
+      sender: { name: 'TAC Logistics', email: 'tac.office@gmail.com' },
+      to: [{ email: 'asha@example.com' }], subject: '123456 is your TAC log-in code', textContent: 'Hello',
+    });
+    const bare = await sendEmail('a@b.in', 's', 't', { env: { ...env, EMAIL_FROM: 'tac.office@gmail.com' }, fetchImpl: f.fetchImpl });
+    expect(bare).toBe('sent');
+    expect(f.calls[1].body.sender).toEqual({ name: 'TAC Logistics', email: 'tac.office@gmail.com' });
+    const spy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    expect(await sendEmail('a@b.in', 's', 't', { env, fetchImpl: fakeMsg91(401, { message: 'Key not found' }).fetchImpl })).toBe('failed');
+    expect(JSON.stringify(spy.mock.calls)).not.toContain('xkeysib-test');
+    spy.mockRestore();
+    expect(emailStatus({ BREVO_API_KEY: 'k' })).toEqual({ configured: false, provider: 'brevo' });
+    expect(emailStatus({})).toEqual({ configured: false });
   });
 });

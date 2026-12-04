@@ -165,15 +165,16 @@ exists. With neither set up, the page says to contact TAC (Admin → Clients can
 logs the client in without the password. Same limits as the reset code; a log-in code can't reset
 the password and a reset code can't log in.
 
-**Email (Resend):** sign up at resend.com, add and verify your domain (Domains → Add, then the
-DNS records it shows), create an API key, and set in Vercel (Production), then redeploy:
+**Email (Brevo, free, or Resend):** log-in and reset codes are emailed when these are set in Vercel
+(Production), then redeploy:
 
 | Variable | Value |
 | --- | --- |
-| `RESEND_API_KEY` | Resend → API Keys |
-| `EMAIL_FROM` | e.g. `TAC Logistics <no-reply@your-domain.in>` (on the verified domain) |
+| `BREVO_API_KEY` | Brevo → SMTP & API → API keys (free plan, no domain needed), **or** |
+| `RESEND_API_KEY` | Resend → API Keys (needs your own verified domain) |
+| `EMAIL_FROM` | e.g. `TAC Logistics <you@gmail.com>`: a sender verified in Brevo (or an address on your Resend domain) |
 
-Check it in Account → Email to clients → Send test email (owners).
+Brevo is used when its key is set. Check it in Account → Email to clients → Send test email (owners).
 
 Each variable is cut to 30 characters. Check the setup in the admin panel: Account → SMS to
 clients → Send test SMS (owners). Sending uses `https://control.msg91.com/api/v5/flow`
