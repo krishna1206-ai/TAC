@@ -671,7 +671,6 @@ function openAccount() {
         ${dfield('pw-cur', 'Current password', '<input id="pw-cur" type="password" autocomplete="current-password" maxlength="200">', 'currentPassword')}
         ${dfield('pw-new', 'New password', '<input id="pw-new" type="password" autocomplete="new-password" maxlength="200">', 'newPassword')}
         ${dfield('pw-again', 'Repeat the new password', '<input id="pw-again" type="password" autocomplete="new-password" maxlength="200">', 'again')}
-        <p class="hint">At least 12 characters. Changing it signs the admin panel out on all your other devices.</p>
         <div class="actions" style="margin-top:14px"><button class="btn primary" type="submit">Save new password</button></div>
       </form>
       <h3>Forgot the password?</h3>
@@ -680,15 +679,12 @@ function openAccount() {
       ${isOwner() ? `<h3>Staff</h3>
       <div id="st-list"><p class="muted">Loading…</p></div>
       <div class="actions" style="margin-top:10px"><button class="btn" type="button" id="st-add">+ Add staff</button></div>
-      <p class="hint">Staff can handle bookings, the schedule, drivers, clients and support. They can't delete records,
-        undo payments, see Reports or manage staff. Owners can do everything. Each change in a booking's history shows who made it.</p>
       ${pricesSection()}
       ${smsSection()}
       ${emailSection()}
       <h3>Delete test data</h3>
       ${ME.testDataClearedAt ? `<p class="muted">Done on ${esc(new Date(ME.testDataClearedAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }))}.</p>` : ''}
-      <p class="muted">Before real clients start: deletes <b>all bookings</b>, <b>all support requests</b> and the
-        6 sample drivers (Ramesh Patel and others). Client accounts, staff and your settings stay. This can't be undone.</p>
+      <p class="muted">Deletes all bookings, support requests and sample drivers. Can't be undone.</p>
       <form id="clr-form" novalidate>
         ${dfield('clr-confirm', 'Type DELETE to confirm', '<input id="clr-confirm" autocomplete="off" maxlength="10" placeholder="DELETE">', 'confirm')}
         <div class="actions" style="margin-top:10px"><button class="btn danger" type="submit">Delete test data</button></div>
@@ -751,8 +747,8 @@ const smsNote = s => ({
 const SMS_EVENTS = { accepted: 'Booking accepted', driver: 'Driver assigned', picked: 'Picked up', delivered: 'Delivered', cancelled: 'Cancelled by TAC', reset: 'Password reset code', login: 'Log-in code' };
 function smsSection() {
   const s = ME.sms || { configured: false, events: [] };
-  const status = !s.configured ? 'Off: MSG91_AUTH_KEY is not set in Vercel.'
-    : s.events.length ? `On for: ${s.events.map(e => SMS_EVENTS[e]).join(', ')}.` : 'Key set, but no template ids yet.';
+  const status = !s.configured ? 'Off'
+    : s.events.length ? `On: ${s.events.map(e => SMS_EVENTS[e]).join(', ')}` : 'Off: no templates yet';
   return `<h3>SMS to clients</h3>
     <p class="muted">${esc(status)}</p>
     ${s.events.length ? `<form id="sms-form" novalidate>
@@ -761,9 +757,7 @@ function smsSection() {
         <label>Your mobile<input id="sms-phone" inputmode="tel" maxlength="20" placeholder="98250 12345"></label>
         <button class="btn" type="submit">Send test SMS</button>
       </div>
-      <p class="hint">Sends that message with sample values, to check the MSG91 setup.</p>
-    </form>` : ''}
-    <p class="hint">Clients get an SMS when TAC accepts their booking, assigns a driver, picks up, delivers or cancels it, if their account has an Indian mobile number.</p>`;
+    </form>` : ''}`;
 }
 function bindSmsForm() {
   $('sms-form')?.addEventListener('submit', async e => {
@@ -793,8 +787,7 @@ function pricesSection() {
       </div>
       <p class="field-err" id="rate-err"></p>
       <div class="actions" style="margin-top:10px"><button class="btn primary" type="submit">Save prices</button></div>
-      <p class="hint">Fare = fixed charge + per km × actual km (+ loading help). New prices apply to <strong>new bookings</strong>
-        only; every booking keeps the prices from when it was made. The client's booking form and the Terms page update too.${
+      <p class="hint">Applies to new bookings only.${
         RATES_AT ? ` Last changed ${esc(clock(RATES_AT))}.` : ''}</p>
     </form>`;
 }
@@ -833,15 +826,13 @@ function bindPricesForm() {
 function emailSection() {
   const on = ME.email_out && ME.email_out.configured;
   return `<h3>Email to clients</h3>
-    <p class="muted">${on ? `On (${ME.email_out.provider === 'brevo' ? 'Brevo' : 'Resend'}): log-in and password reset codes are emailed.` : 'Off: set BREVO_API_KEY (or RESEND_API_KEY) and EMAIL_FROM in Vercel.'}</p>
+    <p class="muted">${on ? `On (${ME.email_out.provider === 'brevo' ? 'Brevo' : 'Resend'})` : 'Off'}</p>
     ${on ? `<form id="em-form" novalidate>
       <div class="fare-row">
         <label>Your email<input id="em-to" type="email" maxlength="120" placeholder="you@example.com"></label>
         <button class="btn" type="submit">Send test email</button>
       </div>
-      <p class="hint">Sends a sample reset email, to check the email setup.</p>
-    </form>` : ''}
-    <p class="hint">Clients who forget their password get a 6-digit code by email (and by SMS when that is on).</p>`;
+    </form>` : ''}`;
 }
 function bindEmailForm() {
   $('em-form')?.addEventListener('submit', async e => {
