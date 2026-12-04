@@ -714,4 +714,21 @@ describe('admin: prices', () => {
     expect((await call(routes.adminMe, { method: 'POST', jar: staff, body: { action: 'saveRates', vehicles: {}, helpFee: 1 } })).status).toBe(403);
     expect((await call(routes.adminMe, { method: 'POST', body: { action: 'saveRates', vehicles: {}, helpFee: 1 } })).status).toBe(401);
   });
+
+  test('owners set the business details printed on receipts', async () => {
+    let r = await call(routes.auth, { method: 'GET' });
+    expect(r.body.business).toEqual({ name: 'TAC Logistics', address: '', phone: '', email: '', gstin: '' });
+    const admin = await adminJar();
+    r = await call(routes.adminMe, { method: 'POST', jar: admin, body: { action: 'saveBusiness', name: '', email: 'nope', gstin: '123', phone: 'abc' } });
+    expect(r.status).toBe(422);
+    expect(Object.keys(r.body.fields).sort()).toEqual(['email', 'gstin', 'name', 'phone']);
+    r = await call(routes.adminMe, { method: 'POST', jar: admin, body: { action: 'saveBusiness', name: ' TAC Logistics ', address: 'Ring Road\n  Surat 395002', phone: '+91 98250 12345', email: 'Office@TAC.in', gstin: '24abcde1234f1z5' } });
+    expect(r.status).toBe(200);
+    expect(r.body.business).toEqual({ name: 'TAC Logistics', address: 'Ring Road\nSurat 395002', phone: '+91 98250 12345', email: 'office@tac.in', gstin: '24ABCDE1234F1Z5' });
+    expect((await call(routes.auth, { method: 'GET' })).body.business.gstin).toBe('24ABCDE1234F1Z5');
+    const staff = {};
+    await call(routes.adminStaff, { method: 'POST', jar: admin, body: { name: 'Sam', email: 'sam@tac.in', password: 'staff-password-1', role: 'staff' } });
+    await call(routes.adminLogin, { method: 'POST', jar: staff, body: { email: 'sam@tac.in', password: 'staff-password-1' } });
+    expect((await call(routes.adminMe, { method: 'POST', jar: staff, body: { action: 'saveBusiness', name: 'X' } })).status).toBe(403);
+  });
 });

@@ -192,6 +192,12 @@ returns the current prices for the booking form and Terms page. Each booking sto
 was made (`rate_base`, `rate_per_km`, `rate_help`), so a price change never changes an existing booking's fare
 (changing a booking's vehicle takes the current prices).
 
+**Receipts (PDF):** `web/receipt.html?id=TAC-B…` shows an invoice (fare set, not paid) or a receipt (paid)
+for a booking: charges from the booking's prices and distance, with any difference from the final fare as a
+discount or other charges. Clients open it from the shipment ("Download receipt"), staff from the booking
+panel; "Download PDF" uses the browser's Save as PDF. The business name, address, phone, email and GSTIN on
+it are set in Settings → Business details (owners; `settings` key `business`, also returned by `GET /api/auth`).
+
 **Going live:** Settings → Delete test data (owners, type DELETE) removes all bookings, support
 requests and the 6 sample drivers, and resets the other drivers' trip counts. Client accounts, staff
 and settings stay. The sample drivers are not added again after that.

@@ -165,6 +165,7 @@
   .paid-box { display:flex; align-items:center; gap:12px; flex-wrap:wrap; padding:12px 14px; border:1px solid color-mix(in srgb, var(--success) 40%, transparent); border-radius:14px; background:color-mix(in srgb, var(--success) 8%, transparent); }
   .paid-box strong { color:var(--success); }
   .paid-box .btn { margin-left:auto; }
+  a.btn { text-decoration:none; color:inherit; }
   .due { color:var(--amber); }
   .rgrid { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-top:14px; }
   .rwrap { overflow-x:auto; }
@@ -484,6 +485,7 @@ async function loadData() {
   ]);
   const [b, d, c, t] = all;
   if (rates.ok) applyRates(rates.data.rates);
+  if (rates.ok && rates.data.business) BUSINESS = rates.data.business;
   if (all.some(r => r.status === 401)) { showLogin('Your session has ended. Please sign in again.'); return null; }
   const bad = all.find(r => !r.ok);
   if (bad) { toast(bad.data.message || "Couldn't load the latest data."); return null; }
@@ -541,6 +543,7 @@ const clock = t => new Date(t).toLocaleString('en-IN', { day: 'numeric', month: 
 // Current prices (loaded from the server; owners change them in Settings → Prices).
 let HELP_FEE = 300;
 let RATES_AT = 0; // when the prices were last changed
+let BUSINESS = { name: 'TAC Logistics', address: '', phone: '', email: '', gstin: '' }; // printed on receipts
 function applyRates(r) {
   if (!r) return;
   Object.entries(r.vehicles || {}).forEach(([id, v]) => VEHICLES[id] && Object.assign(VEHICLES[id], v));
@@ -680,6 +683,7 @@ function openAccount() {
       <div id="st-list"><p class="muted">Loading…</p></div>
       <div class="actions" style="margin-top:10px"><button class="btn" type="button" id="st-add">+ Add staff</button></div>
       ${pricesSection()}
+      ${businessSection()}
       ${smsSection()}
       ${emailSection()}
       <h3>Delete test data</h3>
@@ -715,6 +719,7 @@ function openAccount() {
     $('st-add').addEventListener('click', () => openStaffForm(null));
     loadStaff();
     bindPricesForm();
+    bindBusinessForm();
     bindSmsForm();
     bindEmailForm();
     $('clr-form').addEventListener('submit', async e => {
@@ -819,6 +824,37 @@ function bindPricesForm() {
     applyRates(r.data.rates);
     toast('Prices saved. New bookings use them.');
     renderAll();
+  });
+}
+
+/* ---------------- business details on receipts (owners) ---------------- */
+function businessSection() {
+  const B = BUSINESS;
+  return `<h3>Business details</h3>
+    <form id="biz-form" novalidate>
+      ${dfield('biz-name', 'Business name', `<input id="biz-name" maxlength="80" value="${esc(B.name)}">`, 'name')}
+      ${dfield('biz-address', 'Address', `<textarea id="biz-address" rows="3" maxlength="300">${esc(B.address)}</textarea>`, 'address')}
+      ${dfield('biz-phone', 'Phone', `<input id="biz-phone" inputmode="tel" maxlength="30" value="${esc(B.phone)}">`, 'phone')}
+      ${dfield('biz-email', 'Email', `<input id="biz-email" type="email" maxlength="120" value="${esc(B.email)}">`, 'email')}
+      ${dfield('biz-gstin', 'GSTIN (optional)', `<input id="biz-gstin" maxlength="20" autocapitalize="characters" value="${esc(B.gstin)}">`, 'gstin')}
+      <p class="hint">Printed on receipts and invoices.</p>
+      <div class="actions" style="margin-top:10px"><button class="btn primary" type="submit">Save details</button></div>
+    </form>`;
+}
+function bindBusinessForm() {
+  $('biz-form')?.addEventListener('submit', async e => {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const body = { action: 'saveBusiness' };
+    for (const k of ['name', 'address', 'phone', 'email', 'gstin']) body[k] = $('biz-' + k).value;
+    if (!body.name.trim()) return showFieldErrors(form, { name: 'Enter the business name' });
+    showFieldErrors(form, {});
+    busyButton(form, true);
+    const r = await adminCall('/api/admin/me', 'POST', body);
+    busyButton(form, false);
+    if (!r.ok) return showFieldErrors(form, r.data.fields || {});
+    BUSINESS = r.data.business;
+    toast('Business details saved.');
   });
 }
 
@@ -1358,6 +1394,7 @@ function openDrawer(id) {
           <label>Paid by<select id="fp-method">${options(PAYMENTS, b.payment || 'Cash')}</select></label>
           <button class="btn primary" id="fp-paid">Mark paid · ${rs(b.fare)}</button></div>`
         : '<p class="hint">Set the fare to record the payment.</p>'}`}`}
+      ${b.fare && st !== 'cancelled' ? `<div class="actions" style="margin-top:12px"><a class="btn" id="dr-receipt" href="/receipt.html?id=${encodeURIComponent(b.id)}" target="_blank" rel="noopener">${b.paidAt ? 'Receipt (PDF)' : 'Invoice (PDF)'}</a></div>` : ''}
 
       <h3>Status</h3>
       <div class="actions">

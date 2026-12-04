@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Receipt – TAC Logistics</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #eef0f3; color: #16181d; font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .bar { max-width: 800px; margin: 0 auto; padding: 16px 16px 0; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .bar .grow { flex: 1; color: #555; font-size: 13px; min-width: 200px; }
+  .btn { border: 0; border-radius: 10px; padding: 10px 16px; font: 600 14px system-ui, sans-serif; cursor: pointer; background: #fff; color: #16181d; box-shadow: 0 0 0 1px #ccd inset; }
+  .btn.primary { background: #f26a1b; color: #fff; box-shadow: none; }
+  .paper { max-width: 800px; margin: 16px auto 40px; background: #fff; padding: 40px; border-radius: 14px; box-shadow: 0 4px 24px rgba(0,0,0,.08); }
+  .top { display: flex; justify-content: space-between; gap: 24px; flex-wrap: wrap; border-bottom: 3px solid #f26a1b; padding-bottom: 18px; }
+  .brand { font-size: 22px; font-weight: 800; letter-spacing: -.01em; }
+  .brand-sub { color: #555; white-space: pre-line; font-size: 13px; }
+  .doc { text-align: right; }
+  .doc h1 { margin: 0; font-size: 26px; letter-spacing: .04em; text-transform: uppercase; color: #f26a1b; }
+  .doc .meta { font-size: 13px; color: #555; }
+  .doc .meta b { color: #16181d; }
+  .stamp { display: inline-block; margin-top: 8px; padding: 3px 12px; border-radius: 999px; font-weight: 700; font-size: 12px; letter-spacing: .05em; }
+  .stamp.paid { background: #e3f6ea; color: #17803d; }
+  .stamp.due { background: #fff1e6; color: #b54708; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin: 22px 0; }
+  .cols h2, h2.sec { margin: 0 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: #777; }
+  .cols p { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 9px 8px; border-bottom: 1px solid #e6e8ec; vertical-align: top; }
+  th { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: #777; font-weight: 600; }
+  td.n, th.n { text-align: right; white-space: nowrap; }
+  .trip td:first-child { width: 34%; color: #555; }
+  .trip td { overflow-wrap: anywhere; }
+  .total td { border-bottom: 0; border-top: 2px solid #16181d; font-weight: 800; font-size: 17px; }
+  .words { color: #555; font-size: 13px; margin-top: 4px; }
+  .pay { margin-top: 18px; padding: 12px 14px; border-radius: 10px; background: #f6f7f9; }
+  .foot { margin-top: 28px; color: #777; font-size: 12px; text-align: center; }
+  .msg { max-width: 800px; margin: 60px auto; text-align: center; padding: 0 16px; }
+  .msg a { color: #f26a1b; }
+  @media (max-width: 600px) {
+    .paper { padding: 22px 18px; border-radius: 0; margin-top: 12px; }
+    .cols { grid-template-columns: 1fr; gap: 14px; }
+    .doc { text-align: left; }
+  }
+  @media print {
+    @page { size: A4; margin: 14mm; }
+    body { background: #fff; }
+    .bar { display: none; }
+    .paper { box-shadow: none; margin: 0; padding: 0; max-width: none; border-radius: 0; }
+    .stamp, .pay, .doc h1 { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  }
+</style>
+</head>
+<body>
+<div id="root"><p class="msg">Loading…</p></div>
+<script>
+const VEHICLES = { mini: 'Mini truck', pickup: 'Pickup', truck14: '14 ft truck', truck19: '19 ft truck', container32: '32 ft container' };
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const rs = n => '₹' + Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+const day = t => new Date(t).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
+const kg = n => (n >= 1000 ? (n / 1000).toLocaleString('en-IN', { maximumFractionDigits: 2 }) + ' t' : Number(n).toLocaleString('en-IN') + ' kg');
+
+async function get(path) {
+  const res = await fetch(path, { credentials: 'same-origin' });
+  let data = {};
+  try { data = await res.json(); } catch {}
+  return { ok: res.ok, status: res.status, data };
+}
+
+// Indian-style amount in words: "Two thousand three hundred thirty rupees only".
+const ONES = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen',
+  'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
+const TENS = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
+const two = x => (x < 20 ? ONES[x] : TENS[Math.floor(x / 10)] + (x % 10 ? '-' + ONES[x % 10] : ''));
+const three = x => (x >= 100 ? ONES[Math.floor(x / 100)] + ' hundred' + (x % 100 ? ' ' + two(x % 100) : '') : two(x));
+function inWords(n) {
+  const parts = [];
+  for (const [size, name] of [[1e7, 'crore'], [1e5, 'lakh'], [1e3, 'thousand']]) {
+    if (n >= size) { parts.push(inWords(Math.floor(n / size)) + ' ' + name); n %= size; }
+  }
+  if (n) parts.push(three(n));
+  return parts.join(' ');
+}
+function words(n) {
+  const s = inWords(Math.round(n)) || 'zero';
+  return s[0].toUpperCase() + s.slice(1) + ' rupees only';
+}
+
+function fail(text, link) {
+  $('root').innerHTML = `<p class="msg">${esc(text)}${link ? `<br><br><a href="${link[0]}">${esc(link[1])}</a>` : ''}</p>`;
+}
+
+async function load() {
+  const id = new URLSearchParams(location.search).get('id') || '';
+  if (!/^[A-Z0-9-]{4,30}$/i.test(id)) return fail('No booking chosen.', ['/dashboard.html', 'Go to my bookings']);
+  const pub = await get('/api/auth');
+  const business = pub.data.business || { name: 'TAC Logistics' };
+  const rates = pub.data.rates || { vehicles: {}, helpFee: 0 };
+
+  // A signed-in client sees their own bookings; an admin sees all of them.
+  let list = await get('/api/bookings'), admin = false;
+  if (list.status === 401) { list = await get('/api/admin/bookings'); admin = true; }
+  if (list.status === 401) return fail('Log in to see this receipt.', ['/login.html', 'Log in']);
+  if (!list.ok) return fail("Couldn't load the booking. Please try again.");
+  const b = (list.data.bookings || []).find(x => x.id === id);
+  if (!b) return fail('Booking not found.', [admin ? '/admin.html' : '/dashboard.html', 'Back']);
+  if (b.status === 'cancelled') return fail('This booking was cancelled, so there is no receipt.');
+  if (!b.fare) return fail('The fare for this booking is not set yet. The receipt is ready once TAC sets the fare.');
+
+  let who = { name: b.client };
+  if (admin && b.userId) {
+    const c = await get('/api/admin/clients?id=' + encodeURIComponent(b.userId));
+    if (c.ok && c.data.client) who = c.data.client;
+  } else if (!admin) {
+    const me = await get('/api/me');
+    if (me.ok && me.data.profile) who = me.data.profile;
+  }
+  render(b, who, business, rates);
+}
+
+function render(b, who, biz, rates) {
+  const paid = Boolean(b.paidAt);
+  const title = paid ? 'Receipt' : 'Invoice';
+  document.title = `${title} ${b.id} – ${biz.name}`;
+  const cur = rates.vehicles[b.vehicleId] || {};
+  const rate = b.rate || { base: cur.base, perKm: cur.perKm, helpFee: rates.helpFee };
+  const delivered = b.history.find(h => /^Delivered/.test(h.text));
+  const picked = b.history.find(h => /^Picked up/.test(h.text));
+
+  // Charges: fixed + km × rate (+ loading help); any difference from the final fare is a discount or extra.
+  const lines = [];
+  if (b.distanceKm && rate.base != null && rate.perKm != null) {
+    lines.push([`Fixed charge (${VEHICLES[b.vehicleId] || 'vehicle'})`, rate.base]);
+    lines.push([`Distance: ${Number(b.distanceKm).toLocaleString('en-IN')} km × ${rs(rate.perKm)}/km`, rate.perKm * b.distanceKm]);
+    if (b.helper) lines.push(['Loading / unloading help', rate.helpFee || 0]);
+    const diff = Math.round((b.fare - lines.reduce((s, l) => s + l[1], 0)) * 100) / 100;
+    if (diff < 0) lines.push(['Discount', diff]);
+    else if (diff > 0) lines.push(['Other charges', diff]);
+  } else {
+    lines.push([`Transport: ${VEHICLES[b.vehicleId] || 'vehicle'}`, b.fare]);
+  }
+
+  const billed = [who.company, who.name, who.phone, who.email].filter((v, i, arr) => v && arr.indexOf(v) === i);
+  const from = [biz.address, biz.phone && 'Phone: ' + biz.phone, biz.email, biz.gstin && 'GSTIN: ' + biz.gstin].filter(Boolean).join('\n');
+
+  $('root').innerHTML = `
+  <div class="bar">
+    <span class="grow">To save as PDF: press <b>Download PDF</b>, then choose <b>Save as PDF</b> as the printer.</span>
+    <button class="btn" type="button" onclick="history.length > 1 ? history.back() : location.href = '/'">Back</button>
+    <button class="btn primary" type="button" id="dl">Download PDF</button>
+  </div>
+  <div class="paper">
+    <div class="top">
+      <div><div class="brand">${esc(biz.name)}</div><div class="brand-sub">${esc(from)}</div></div>
+      <div class="doc">
+        <h1>${title}</h1>
+        <div class="meta">No. <b>${esc(b.id)}</b></div>
+        <div class="meta">Date <b>${day(b.paidAt || (delivered && delivered.at) || Date.now())}</b></div>
+        <span class="stamp ${paid ? 'paid' : 'due'}">${paid ? 'PAID' : 'PAYMENT DUE'}</span>
+      </div>
+    </div>
+    <div class="cols">
+      <div><h2>Billed to</h2><p>${esc(billed.join('\n') || b.client || '')}</p></div>
+      <div><h2>Booked on</h2><p>${day(b.createdAt)}</p></div>
+    </div>
+    <h2 class="sec">Trip</h2>
+    <table class="trip">
+      <tr><td>Pickup</td><td>${esc(b.from)}</td></tr>
+      <tr><td>Drop</td><td>${esc(b.to)}</td></tr>
+      <tr><td>Vehicle</td><td>${esc(VEHICLES[b.vehicleId] || b.vehicleId)}${b.driver && b.driver.plate ? ' · ' + esc(b.driver.plate) : ''}</td></tr>
+      <tr><td>Goods</td><td>${esc(b.goods)}${b.weightKg ? ' · ' + kg(b.weightKg) : ''}</td></tr>
+      ${picked ? `<tr><td>Picked up</td><td>${day(picked.at)}</td></tr>` : `<tr><td>Pickup slot</td><td>${esc(b.eta || '')}</td></tr>`}
+      ${delivered ? `<tr><td>Delivered</td><td>${day(delivered.at)}</td></tr>` : ''}
+    </table>
+    <h2 class="sec" style="margin-top:22px">Charges</h2>
+    <table>
+      <tr><th>Description</th><th class="n">Amount</th></tr>
+      ${lines.map(([d, v]) => `<tr><td>${esc(d)}</td><td class="n">${v < 0 ? '− ' + rs(-v) : rs(v)}</td></tr>`).join('')}
+      <tr class="total"><td>Total</td><td class="n">${rs(b.fare)}</td></tr>
+    </table>
+    <div class="words">${esc(words(b.fare))}</div>
+    <div class="pay">${paid
+      ? `Paid by <b>${esc(b.payment || 'Cash')}</b> on ${day(b.paidAt)}. Thank you!`
+      : `Amount due: <b>${rs(b.fare)}</b>. Pay by ${esc(b.payment || 'Cash')} after the trip.`}</div>
+    <div class="foot">This is a computer-generated ${title.toLowerCase()} and needs no signature.<br>${esc(biz.name)} · Terms: ${esc(location.host)}/terms.html</div>
+  </div>`;
+  $('dl').addEventListener('click', () => window.print());
+}
+
+load().catch(() => fail("Couldn't load the receipt. Please try again."));
+</script>
+</body>
+</html>

@@ -215,6 +215,7 @@
   .bbtn { display:flex; align-items:center; justify-content:center; width:100%; height:54px; border-radius:16px; border:0; background:var(--orange);
           color:var(--bg); font-size:16px; font-weight:700; cursor:pointer; }
   .bbtn.secondary { background:none; border:1px solid var(--ring); color:#fff; margin-top:12px; }
+  .receipt-link { text-decoration:none; height:46px; font-size:14px; }
   .spinner { width:20px; height:20px; border-radius:50%; border:2.5px solid rgba(13,18,32,.3); border-top-color:var(--bg); animation:spin .7s linear infinite; }
   @keyframes spin { to { transform:rotate(360deg) } }
   .done-icon { width:72px; height:72px; margin:24px auto 18px; border-radius:50%; background:var(--success); color:var(--bg);
@@ -893,7 +894,8 @@
       <div class="farebox ${s.paidAt ? 'paid' : ''}">
         <div><small>${s.paidAt ? 'Paid' : 'Final fare'} · ${esc(s.distanceKm)} km</small><b>₹${s.fare.toLocaleString('en-IN')}</b></div>
         <span>${s.paidAt ? `Paid by ${esc(s.payment)} ✓` : `Pay by ${esc(s.payment)}${s.status === 'delivered' ? '' : ' after the trip'}`}</span>
-      </div>` : '';
+      </div>
+      <a class="bbtn secondary receipt-link" id="dl-receipt" href="/receipt.html?id=${encodeURIComponent(s.id)}">${s.paidAt ? 'Download receipt (PDF)' : 'Download invoice (PDF)'}</a>` : '';
     out.innerHTML = `<section class="hero rise" style="--i:0">${heroHTML(s)}</section>
       ${fareBox}
       ${actions}
