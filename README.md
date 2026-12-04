@@ -123,7 +123,7 @@ Supabase's public REST API can't read them. The server uses the `pg` driver from
 **Other settings** (Vercel → Settings → Environment Variables): `ADMIN_EMAIL`,
 `ADMIN_PASSWORD_HASH` and `SESSION_SECRET`. To set them, run `node scripts/setup-admin-on-vercel.js`.
 
-The admin can change the password in the panel (**Change password** under their name).
+The admin can change the password in the panel (**Settings** under their name → Change password).
 The new one is stored in the database (`settings` table) and signs out other admin
 sessions. It applies only while `ADMIN_PASSWORD_HASH` is unchanged, so running the setup
 script again (and redeploying) is the way back in after a forgotten password.
@@ -174,19 +174,19 @@ the password and a reset code can't log in.
 | `RESEND_API_KEY` | Resend → API Keys (needs your own verified domain) |
 | `EMAIL_FROM` | e.g. `TAC Logistics <you@gmail.com>`: a sender verified in Brevo (or an address on your Resend domain) |
 
-Brevo is used when its key is set. Check it in Account → Email to clients → Send test email (owners).
+Brevo is used when its key is set. Check it in Settings → Email to clients → Send test email (owners).
 
-Each variable is cut to 30 characters. Check the setup in the admin panel: Account → SMS to
+Each variable is cut to 30 characters. Check the setup in the admin panel: Settings → SMS to
 clients → Send test SMS (owners). Sending uses `https://control.msg91.com/api/v5/flow`
 (`MSG91_API_URL` overrides it).
 
-**Staff accounts:** the owner (`ADMIN_EMAIL`) adds staff under Account → Staff (`staff` table,
+**Staff accounts:** the owner (`ADMIN_EMAIL`) adds staff under Settings → Staff (`staff` table,
 `/api/admin/staff`). Staff sign in on the same page with their email. Role **Staff** handles the
 daily work; deleting records, undoing payments, Reports and managing staff are for role
 **Owner** (checked on the server). Booking history entries record who made each change
 (shown in the admin panel only). The API now uses 12 Vercel functions, the Hobby plan limit.
 
-**Going live:** Account → Delete test data (owners, type DELETE) removes all bookings, support
+**Going live:** Settings → Delete test data (owners, type DELETE) removes all bookings, support
 requests and the 6 sample drivers, and resets the other drivers' trip counts. Client accounts, staff
 and settings stay. The sample drivers are not added again after that.
 

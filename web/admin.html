@@ -64,7 +64,6 @@
   .staff-row div { flex:1; min-width:0; }
   .staff-row strong { display:block; }
   .staff-row span { color:var(--muted); font-size:13px; display:block; overflow:hidden; text-overflow:ellipsis; }
-  .me-links .narrow { display:none; }
 
   main { min-width:0; padding:28px 32px 48px; }
   .top { display:flex; align-items:center; gap:16px; margin-bottom:24px; flex-wrap:wrap; }
@@ -258,8 +257,6 @@
     /* On phones: one "Account" item (change password and sign out are in its panel). */
     aside .me #logout { display:none; }
     aside .me #me-account::before { content:"⚙"; }
-    .me-links .wide { display:none; }
-    .me-links .narrow { display:inline; }
     main { padding:20px 16px 96px; }
     .top .demo { margin-left:0; }
     .toast { left:16px; right:16px; bottom:84px; max-width:none; }
@@ -332,7 +329,7 @@
     <button class="nav-btn owner-only" data-page="reports">
       <svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Reports</button>
     <div class="me"><span class="avatar" id="me-avatar">A</span><div><strong id="me-name">Admin</strong>
-      <div class="me-links"><button id="me-account"><span class="wide">Change password</span><span class="narrow">Account</span></button><button id="logout">Sign out</button></div></div></div>
+      <div class="me-links"><button id="me-account">Settings</button><button id="logout">Sign out</button></div></div></div>
   </aside>
 
   <main>
@@ -642,7 +639,7 @@ function openAccount() {
   $('drawer-root').innerHTML = `
     <div class="scrim" data-close></div>
     <div class="drawer" role="dialog" aria-modal="true" aria-labelledby="ac-title">
-      <header><h2 id="ac-title">Your account</h2><button class="x" data-close aria-label="Close">✕</button></header>
+      <header><h2 id="ac-title">Settings</h2><button class="x" data-close aria-label="Close">✕</button></header>
       <p class="muted">Signed in as ${esc(ADMIN_EMAIL)} · ${isOwner() ? 'Owner' : 'Staff'}</p>
       <h3>Change password</h3>
       <form id="pw-form" novalidate>
@@ -655,7 +652,7 @@ function openAccount() {
       </form>
       <h3>Forgot the password?</h3>
       ${ME.main ? `<p class="muted">On your computer, run <code>node scripts/setup-admin-on-vercel.js</code> in the project folder, then redeploy on Vercel.
-        The password you set there replaces the one set here.</p>` : '<p class="muted">Ask an owner to set a new one for you (Your account → Staff).</p>'}
+        The password you set there replaces the one set here.</p>` : '<p class="muted">Ask an owner to set a new one for you (Settings → Staff).</p>'}
       ${isOwner() ? `<h3>Staff</h3>
       <div id="st-list"><p class="muted">Loading…</p></div>
       <div class="actions" style="margin-top:10px"><button class="btn" type="button" id="st-add">+ Add staff</button></div>
