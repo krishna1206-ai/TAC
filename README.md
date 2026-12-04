@@ -194,7 +194,7 @@ was made (`rate_base`, `rate_per_km`, `rate_help`), so a price change never chan
 
 **Driver app:** `web/driver.html`. On the Drivers page, TAC sets a driver's app password (or turns
 access off); the driver logs in with their phone number (any form) and that password (`POST /api/auth`
-`driverLogin`, cookie `tac_driver`). They see their current trip (pickup and drop with map links, client
+`driverLogin`, cookie `tac_driver`). They see their current trip (pickup and drop, client
 name and call button, goods, notes, the fare to collect) and move it on: picked up, stops on the way
 (main-road cities between pickup and drop), reached city, reached center, out for delivery, delivered.
 The big button needs two taps. `GET/PATCH /api/bookings?as=driver` use the same rules as the admin panel

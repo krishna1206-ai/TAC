@@ -50,7 +50,7 @@
   .trip-head strong { font-size:16px; }
   .chip { font-size:12px; font-weight:700; padding:4px 10px; border-radius:999px; border:1px solid currentColor; color:var(--amber); white-space:nowrap; }
   .chip.go { color:var(--orange); }
-  .place { display:grid; grid-template-columns:20px 1fr auto; gap:10px; align-items:start; padding:12px 0; border-bottom:1px solid var(--ring); }
+  .place { display:grid; grid-template-columns:20px 1fr; gap:10px; align-items:start; padding:12px 0; border-bottom:1px solid var(--ring); }
   .place:last-of-type { border-bottom:0; }
   .dot { width:12px; height:12px; border-radius:50%; margin-top:5px; border:3px solid var(--orange); }
   .dot.drop { border-color:var(--success); }
@@ -120,7 +120,6 @@ const rs = n => '₹' + Number(n).toLocaleString('en-IN');
 const kg = n => (n >= 1000 ? (n / 1000).toLocaleString('en-IN') + ' t' : n + ' kg');
 const clock = t => new Date(t).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
 const cityOf = addr => String(addr || '').split(',').pop().trim();
-const mapUrl = addr => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(addr);
 
 let toastTimer;
 function toast(msg) {
@@ -199,10 +198,8 @@ function tripCard(t) {
   const due = t.fare && !t.paid;
   return `<article class="card" data-trip="${esc(t.id)}">
     <div class="trip-head"><strong>${esc(t.id)}</strong><span class="chip ${cls}">${esc(t.stage === 'transit' ? 'In ' + cityOf(t.to) : label)}</span></div>
-    <div class="place"><span class="dot"></span><div><small>Pickup</small><p>${esc(t.from)}</p></div>
-      <a class="btn sm" href="${mapUrl(t.from)}" target="_blank" rel="noopener">Map</a></div>
-    <div class="place"><span class="dot drop"></span><div><small>Drop</small><p>${esc(t.to)}</p></div>
-      <a class="btn sm" href="${mapUrl(t.to)}" target="_blank" rel="noopener">Map</a></div>
+    <div class="place"><span class="dot"></span><div><small>Pickup</small><p>${esc(t.from)}</p></div></div>
+    <div class="place"><span class="dot drop"></span><div><small>Drop</small><p>${esc(t.to)}</p></div></div>
     <dl>
       <dt>Client</dt><dd>${esc(t.client)}</dd>
       <dt>Goods</dt><dd>${esc(t.goods)}${t.weightKg ? ' · ' + esc(kg(t.weightKg)) : ''}</dd>
