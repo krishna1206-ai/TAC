@@ -7,6 +7,8 @@
 //         Same answer whether or not the account exists.
 //   POST /api/auth  { action: 'reset', contact, code, password }  sets a new password with the
 //         code, signs out the client's other sessions and signs this browser in.
+//   POST /api/auth  { action: 'otp', contact }  sends a 6-digit log-in code the same way (SMS template
+//         MSG91_TEMPLATE_LOGIN). POST { action: 'otpLogin', contact, code } logs in with it.
 // Success sets the tac_session cookie and returns the client's details.
 const crypto = require('crypto');
 const { route, fail, str, check } = require('./_lib/app');
@@ -14,7 +16,7 @@ const auth = require('./_lib/auth');
 const { loadMe, createUser, passwordOf } = require('./_lib/users');
 const { normLogin } = require('./_lib/catalog');
 const { sendSms, smsStatus, smsNumber } = require('./_lib/sms');
-const { sendEmail, emailStatus, resetEmail, isAddress } = require('./_lib/email');
+const { sendEmail, emailStatus, resetEmail, loginEmail, isAddress } = require('./_lib/email');
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 // Checked when the account doesn't exist, so a wrong contact takes as long as a wrong password.
@@ -59,16 +61,25 @@ async function findUser(db, contact, cols) {
   return u;
 }
 
-// The code is stored only as an HMAC tied to the account, so a database leak doesn't reveal it.
-const codeHash = (userId, code) =>
-  crypto.createHmac('sha256', process.env.SESSION_SECRET).update(`reset:${userId}:${code}`).digest('hex');
+// One-time codes, for a password reset or a log-in without the password. The code is stored
+// only as an HMAC tied to the account and its purpose, so a database leak doesn't reveal it
+// and a log-in code can't reset the password (or the other way round).
+const codeHash = (userId, code, purpose) =>
+  crypto.createHmac('sha256', process.env.SESSION_SECRET).update(`${purpose}:${userId}:${code}`).digest('hex');
 
-async function forgot({ db, body }) {
+const PURPOSES = {
+  reset: { sms: 'reset', email: resetEmail, off: 'reset_off' },
+  login: { sms: 'login', email: loginEmail, off: 'otp_off' },
+};
+
+/** Sends a code to the account's mobile and/or email. Same answer whether or not the account exists. */
+async function sendCode({ db, body }, purpose) {
+  const p = PURPOSES[purpose];
   const contact = str(body, 'contact', 120);
   check({ contact: contact ? '' : 'Enter your email or phone' });
-  const bySms = smsStatus().events.includes('reset');
+  const bySms = smsStatus().events.includes(p.sms);
   const byEmail = emailStatus().configured;
-  if (!bySms && !byEmail) fail(503, 'reset_off');
+  if (!bySms && !byEmail) fail(503, p.off);
   const u = await findUser(db, contact, 'id, phone, email, reset_sent_at');
   const now = Date.now();
   const canSms = bySms && u && smsNumber(u.phone);
@@ -78,11 +89,11 @@ async function forgot({ db, body }) {
     const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
     await db(
       'UPDATE users SET reset_code_hash = $1, reset_expires_at = $2, reset_attempts = 0, reset_sent_at = $3 WHERE id = $4',
-      [codeHash(u.id, code), now + CODE_MINUTES * 60000, now, u.id],
+      [codeHash(u.id, code, purpose), now + CODE_MINUTES * 60000, now, u.id],
     );
-    const mail = resetEmail(code, CODE_MINUTES);
+    const mail = p.email(code, CODE_MINUTES);
     const sent = await Promise.all([
-      canSms ? sendSms('reset', u.phone, { otp: code }) : '',
+      canSms ? sendSms(p.sms, u.phone, { otp: code }) : '',
       canEmail ? sendEmail(u.email, mail.subject, mail.text) : '',
     ]);
     if (!sent.includes('sent')) await db('UPDATE users SET reset_sent_at = NULL WHERE id = $1', [u.id]); // allow a retry
@@ -90,42 +101,60 @@ async function forgot({ db, body }) {
   return { ok: true, minutes: CODE_MINUTES };
 }
 
-async function reset({ req, db, body }) {
-  const contact = str(body, 'contact', 120);
-  const code = String(body.code ?? '').replace(/\s/g, '').slice(0, 10);
-  const pw = passwordOf(body);
-  check({
-    code: /^\d{6}$/.test(code) ? '' : 'Enter the 6-digit code',
-    password: pw.length < 8 ? 'Use at least 8 characters' : '',
-  });
+/** Checks a code (counting the try); returns { id, hash } or answers 422. */
+async function checkCode(db, contact, code, purpose) {
   if (!contact) fail(400, 'bad_request');
-  const now = Date.now();
   const who = await findUser(db, contact, 'id');
   // Count the try before checking it, so parallel guesses can't get past the limit.
   const [u] = await db(
     `UPDATE users SET reset_attempts = COALESCE(reset_attempts, 0) + 1
      WHERE id = $1 AND reset_code_hash IS NOT NULL AND reset_expires_at > $2 AND COALESCE(reset_attempts, 0) < $3
      RETURNING id, reset_code_hash`,
-    [who ? who.id : '', now, CODE_TRIES],
+    [who ? who.id : '', Date.now(), CODE_TRIES],
   );
   const expected = Buffer.from(u ? u.reset_code_hash : '0'.repeat(64), 'hex');
-  const given = Buffer.from(codeHash(u ? u.id : '-', code), 'hex');
+  const given = Buffer.from(codeHash(u ? u.id : '-', code, purpose), 'hex');
   if (!u || !crypto.timingSafeEqual(expected, given)) {
     await sleep(600); // slow down guessing
     fail(422, 'invalid', { fields: { code: BAD_CODE } });
   }
+  return { id: u.id, hash: u.reset_code_hash };
+}
+
+const codeOf = body => String(body.code ?? '').replace(/\s/g, '').slice(0, 10);
+const CLEAR_CODE = 'reset_code_hash = NULL, reset_expires_at = NULL, reset_attempts = NULL, reset_sent_at = NULL';
+
+const forgot = ctx => sendCode(ctx, 'reset');
+const otp = ctx => sendCode(ctx, 'login');
+
+async function reset({ req, db, body }) {
+  const code = codeOf(body);
+  const pw = passwordOf(body);
+  check({
+    code: /^\d{6}$/.test(code) ? '' : 'Enter the 6-digit code',
+    password: pw.length < 8 ? 'Use at least 8 characters' : '',
+  });
+  const u = await checkCode(db, str(body, 'contact', 120), code, 'reset');
   // Used once. Signs out every other session of this account.
   const [done] = await db(
-    `UPDATE users SET password_hash = $1, pw_changed_at = $2, reset_code_hash = NULL, reset_expires_at = NULL,
-       reset_attempts = NULL, reset_sent_at = NULL
-     WHERE id = $3 AND reset_code_hash = $4 RETURNING id`,
-    [auth.hashPassword(pw), now, u.id, u.reset_code_hash],
+    `UPDATE users SET password_hash = $1, pw_changed_at = $2, ${CLEAR_CODE} WHERE id = $3 AND reset_code_hash = $4 RETURNING id`,
+    [auth.hashPassword(pw), Date.now(), u.id, u.hash],
   );
   if (!done) fail(422, 'invalid', { fields: { code: BAD_CODE } });
   return signedIn(req, u.id, await loadMe(db, u.id));
 }
 
-const ACTIONS = { signup, login, forgot, reset };
+async function otpLogin({ req, db, body }) {
+  const code = codeOf(body);
+  check({ code: /^\d{6}$/.test(code) ? '' : 'Enter the 6-digit code' });
+  const u = await checkCode(db, str(body, 'contact', 120), code, 'login');
+  // Used once.
+  const [done] = await db(`UPDATE users SET ${CLEAR_CODE} WHERE id = $1 AND reset_code_hash = $2 RETURNING id`, [u.id, u.hash]);
+  if (!done) fail(422, 'invalid', { fields: { code: BAD_CODE } });
+  return signedIn(req, u.id, await loadMe(db, u.id));
+}
+
+const ACTIONS = { signup, login, forgot, reset, otp, otpLogin };
 
 module.exports = route({
   POST: {

@@ -340,3 +340,80 @@ describe('forgot password by email (Resend)', () => {
     expect((await call(routes.me, { jar: admin, body: { action: 'testEmail', to: 'nope' } })).status).toBe(422);
   });
 });
+
+describe('log in with OTP', () => {
+  const routes = { auth: require('../api/auth'), me: require('../api/me') };
+  const ENV = { SESSION_SECRET: 's'.repeat(40), TAC_DB: 'memory', MSG91_AUTH_KEY: 'test-key', MSG91_TEMPLATE_LOGIN: 'tpl-login', MSG91_TEMPLATE_RESET: 'tpl-reset' };
+  function call(handler, { method = 'POST', body, jar } = {}) {
+    const req = Readable.from(body === undefined ? [] : [JSON.stringify(body)]);
+    Object.assign(req, { method, url: '/', headers: { host: 'tac.example' }, socket: {} });
+    if (jar && jar.cookie) req.headers.cookie = jar.cookie;
+    return new Promise(resolve => {
+      const res = {
+        statusCode: 200, headers: {},
+        setHeader(k, v) { this.headers[k.toLowerCase()] = v; },
+        end(data) {
+          const set = this.headers['set-cookie'];
+          if (jar && set) jar.cookie = set.split(';')[0];
+          resolve({ status: this.statusCode, body: data ? JSON.parse(data) : null });
+        },
+      };
+      handler(req, res);
+    });
+  }
+  let saved, f;
+  beforeEach(() => {
+    saved = { ...process.env };
+    for (const k of Object.keys(process.env)) if (/^(MSG91|RESEND|EMAIL)_/.test(k)) delete process.env[k];
+    Object.assign(process.env, ENV);
+    delete process.env.DATABASE_URL;
+    delete process.env.POSTGRES_URL;
+    db.resetDb();
+    f = fakeMsg91();
+    global.__realFetch = global.fetch;
+    global.fetch = f.fetchImpl;
+  });
+  afterEach(() => { process.env = saved; global.fetch = global.__realFetch; });
+  const lastOtp = () => f.calls.at(-1).body.recipients[0].otp;
+
+  test('code by SMS logs in; it works once; a log-in code cannot reset the password', async () => {
+    await call(routes.auth, { body: { action: 'signup', name: 'Ravi', kind: 'individual', contact: '98250 12345', password: 'secret-pass-1' } });
+    let r = await call(routes.auth, { body: { action: 'otp', contact: '+91 98250 12345' } });
+    expect(r.body).toEqual({ ok: true, minutes: 10 });
+    expect(f.calls.at(-1).body.template_id).toBe('tpl-login');
+    const code = lastOtp();
+
+    // Not usable to reset the password.
+    r = await call(routes.auth, { body: { action: 'reset', contact: '9825012345', code, password: 'hijacked-pass' } });
+    expect(r.status).toBe(422);
+
+    const jar = {};
+    r = await call(routes.auth, { jar, body: { action: 'otpLogin', contact: '9825012345', code } });
+    expect(r.status).toBe(200);
+    expect(r.body.profile.name).toBe('Ravi');
+    expect((await call(routes.me, { method: 'GET', jar })).status).toBe(200);
+    // Used once; the password still works and is unchanged.
+    expect((await call(routes.auth, { body: { action: 'otpLogin', contact: '9825012345', code } })).status).toBe(422);
+    expect((await call(routes.auth, { body: { action: 'login', contact: '9825012345', password: 'secret-pass-1' } })).status).toBe(200);
+    expect((await call(routes.auth, { body: { action: 'otpLogin', contact: '9825012345', code: '12' } })).body.fields.code).toBe('Enter the 6-digit code');
+  });
+
+  test('a reset code cannot log in; email accounts get the code by email; off when nothing is set up', async () => {
+    await call(routes.auth, { body: { action: 'signup', name: 'Ravi', kind: 'individual', contact: '98250 12345', password: 'secret-pass-1' } });
+    await call(routes.auth, { body: { action: 'forgot', contact: '9825012345' } });
+    expect((await call(routes.auth, { body: { action: 'otpLogin', contact: '9825012345', code: lastOtp() } })).status).toBe(422);
+
+    Object.assign(process.env, { RESEND_API_KEY: 're_test', EMAIL_FROM: 'TAC <no-reply@tac.example>' });
+    await call(routes.auth, { body: { action: 'signup', name: 'Asha', kind: 'individual', contact: 'asha@example.com', password: 'secret-pass-1' } });
+    await call(routes.auth, { body: { action: 'otp', contact: 'asha@example.com' } });
+    const mail = f.calls.at(-1).body;
+    expect(mail.to).toEqual(['asha@example.com']);
+    const code = mail.subject.match(/^(\d{6}) is your TAC log-in code$/)[1];
+    expect((await call(routes.auth, { body: { action: 'otpLogin', contact: 'asha@example.com', code } })).status).toBe(200);
+
+    for (const k of Object.keys(process.env)) if (/^(MSG91|RESEND|EMAIL)_/.test(k)) delete process.env[k];
+    const r = await call(routes.auth, { body: { action: 'otp', contact: 'asha@example.com' } });
+    expect(r.status).toBe(503);
+    expect(r.body.error).toBe('otp_off');
+  });
+});

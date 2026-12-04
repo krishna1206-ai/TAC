@@ -43,6 +43,7 @@ async function submitAuth(button, label, body, done) {
     if (res.ok) return done(data);
     if (data.fields) Object.entries(data.fields).forEach(([k, v]) => setError(k, v));
     if (res.status === 401) showNotice('Email/phone or password is incorrect.');
+    else if (data.error === 'otp_off') showNotice("Log in with OTP isn't available yet. Please use your password, or Forgot password?");
     else if (data.error === 'reset_off') showNotice("Password reset by SMS isn't available yet. Please contact TAC to reset your password.");
     else if (res.status === 503) showNotice("Accounts aren't set up on the server yet. Please try again later.");
     else if (!data.fields) showNotice('Something went wrong. Please try again.');
@@ -50,6 +51,6 @@ async function submitAuth(button, label, body, done) {
     showNotice(SERVER_DOWN);
   } finally {
     button.disabled = false;
-    button.textContent = label;
+    button.textContent = typeof label === 'function' ? label() : label; // a function: the label for the new state
   }
 }

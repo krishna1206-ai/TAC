@@ -102,7 +102,7 @@ The website (`web/`) talks to the API in `api/`, which Vercel runs as serverless
 
 | Route | What it does |
 | --- | --- |
-| `POST /api/auth` | Client sign up, log in, log out, forgot password (code by SMS) and reset |
+| `POST /api/auth` | Client sign up, log in (password or one-time code), log out, forgot password and reset |
 | `GET/PATCH /api/me` | Profile, delivery instructions, saved addresses |
 | `GET/POST/PATCH /api/bookings` | The client's bookings: book, cancel, rate |
 | `GET/POST /api/tickets` | Support requests |
@@ -141,6 +141,7 @@ It is off until these Vercel environment variables are set (Production), then re
 | `MSG91_TEMPLATE_DELIVERED` | … "delivered" |
 | `MSG91_TEMPLATE_CANCELLED` | … "cancelled" |
 | `MSG91_TEMPLATE_RESET` | … "password reset code" (clients' Forgot password) |
+| `MSG91_TEMPLATE_LOGIN` | … "log-in code" (clients' Log in with OTP) |
 
 A message whose template id is missing is skipped. Register each text on the DLT portal
 (with `{#var#}` for each `##name##`), then add it in MSG91 → SMS → Templates with the
@@ -152,12 +153,17 @@ DLT template id, using exactly these variable names:
 - delivered: `TAC Logistics: Your booking ##id## has been delivered. Thank you for choosing TAC.`
 - cancelled: `TAC Logistics: Your booking ##id## was cancelled by TAC. Reason: ##reason##.`
 - reset: `TAC Logistics: ##otp## is your TAC password reset code. It is valid for 10 minutes. Do not share it.`
+- login: `TAC Logistics: ##otp## is your TAC log-in code. It is valid for 10 minutes. Do not share it.`
 
 **Forgot password (clients):** Log in → Forgot password? sends a 6-digit code to the account's
 email (through Resend) and/or mobile (MSG91 `reset` template), whichever is set up and on the
 account. It works for 10 minutes and 5 tries, can be sent once a minute, and setting the new
 password signs out the client's other sessions. The answer is the same whether or not an account
 exists. With neither set up, the page says to contact TAC (Admin → Clients can reset it).
+
+**Log in with OTP (clients):** the same kind of 6-digit code, by email and/or SMS (`login` template),
+logs the client in without the password. Same limits as the reset code; a log-in code can't reset
+the password and a reset code can't log in.
 
 **Email (Resend):** sign up at resend.com, add and verify your domain (Domains → Add, then the
 DNS records it shows), create an API key, and set in Vercel (Production), then redeploy:

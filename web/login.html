@@ -33,6 +33,16 @@
       <div class="err"></div>
     </div>
 
+    <!-- Log in with OTP: shown after a code is sent -->
+    <div class="field" data-field="code" id="code-field" hidden>
+      <div class="label-row">
+        <label for="code">Code</label>
+        <button type="button" class="link" id="resend">Send again</button>
+      </div>
+      <div class="input"><input id="code" autocomplete="one-time-code" inputmode="numeric" maxlength="6" placeholder="6-digit code"></div>
+      <div class="err"></div>
+    </div>
+
     <div class="rise" style="--i:3; margin-top:12px">
       <div class="notice" id="notice" role="status" hidden></div>
       <button class="btn primary" id="submit" type="submit">Log in</button>
@@ -49,8 +59,56 @@
   const contact = document.getElementById('contact');
   const pw = document.getElementById('password');
 
+  const pwField = document.querySelector('[data-field="password"]');
+  const codeField = document.getElementById('code-field');
+  const code = document.getElementById('code');
+  const submit = document.getElementById('submit');
+  const otpBtn = document.getElementById('otp');
+  let otpMode = false;
+  const validContact = () => isEmail(contact.value) || isPhone(contact.value);
+
+  // Switch between password and code log-in.
+  function setOtpMode(on) {
+    otpMode = on;
+    pwField.hidden = on;
+    codeField.hidden = !on;
+    submit.textContent = on ? 'Log in with code' : 'Log in';
+    otpBtn.textContent = on ? 'Use password instead' : 'Log in with OTP';
+    contact.readOnly = on;
+    setError('code', '');
+    setError('password', '');
+    if (on) { code.value = ''; code.focus(); } else { showNotice(''); pw.focus(); }
+  }
+
+  function sendCode(button, label, after) {
+    const err = validContact() ? '' : 'Enter your email or phone to get a code';
+    setError('contact', err);
+    showNotice('');
+    if (err) return;
+    submitAuth(button, label, { action: 'otp', contact: contact.value.trim() }, data => {
+      setOtpMode(true);
+      showNotice(after || `If ${contact.value.trim()} has an account, we've sent a code to its email and/or mobile. It works for ${data.minutes || 10} minutes.`);
+    });
+  }
+
+  otpBtn.addEventListener('click', () => {
+    if (otpMode) return setOtpMode(false);
+    sendCode(otpBtn, () => (otpMode ? 'Use password instead' : 'Log in with OTP'));
+  });
+  document.getElementById('resend').addEventListener('click', e =>
+    sendCode(e.currentTarget, 'Send again', 'A new code is on its way. Codes can be sent once a minute.'));
+  code.addEventListener('input', () => { code.value = code.value.replace(/\D/g, '').slice(0, 6); });
+
   document.getElementById('form').addEventListener('submit', e => {
     e.preventDefault();
+    if (otpMode) {
+      const err = /^\d{6}$/.test(code.value) ? '' : 'Enter the 6-digit code';
+      setError('code', err);
+      if (err) return;
+      showNotice('');
+      return submitAuth(submit, 'Log in with code', { action: 'otpLogin', contact: contact.value.trim(), code: code.value },
+        () => location.replace('dashboard.html'));
+    }
     const errors = {
       contact: !isEmail(contact.value) && !isPhone(contact.value) ? 'Enter a valid email or phone number' : '',
       password: !pw.value ? 'Enter your password' : '',
@@ -66,15 +124,6 @@
   document.getElementById('forgot').addEventListener('click', () => {
     const c = contact.value.trim();
     location.href = 'forgot.html' + (isEmail(c) || isPhone(c) ? '?contact=' + encodeURIComponent(c) : '');
-  });
-
-  document.getElementById('otp').addEventListener('click', () => {
-    if (!isPhone(contact.value)) {
-      setError('contact', 'Enter your phone number to get a code');
-      return showNotice('');
-    }
-    setError('contact', '');
-    showNotice(`We'll text a one-time code to ${contact.value.trim()}.`);
   });
 </script>
 </body>

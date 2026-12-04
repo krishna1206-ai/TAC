@@ -52,6 +52,7 @@ const SAMPLE = {
   delivered: { id: 'TAC-B123456' },
   cancelled: { id: 'TAC-B123456', reason: 'No vehicle available' },
   reset: { otp: '123456' },
+  login: { otp: '123456' },
 };
 
 async function testEmail({ body }) {

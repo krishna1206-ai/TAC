@@ -1,4 +1,4 @@
-// Emails to clients through Resend (https://resend.com): password reset codes.
+// Emails to clients through Resend (https://resend.com): password reset and log-in codes.
 //
 // Switched on by Vercel environment variables (never commit them):
 //   RESEND_API_KEY   your Resend API key
@@ -46,4 +46,14 @@ function resetEmail(code, minutes) {
   };
 }
 
-module.exports = { sendEmail, emailStatus, resetEmail, isAddress };
+/** The log-in code email. */
+function loginEmail(code, minutes) {
+  return {
+    subject: `${code} is your TAC log-in code`,
+    text: `Hello,\n\nYour TAC Logistics log-in code is ${code}. It is valid for ${minutes} minutes.\n\n`
+      + "If you didn't try to log in, you can ignore this email. Someone may have typed your email by mistake.\n\n"
+      + 'Do not share this code with anyone. TAC will never ask you for it.\n\nTAC Logistics',
+  };
+}
+
+module.exports = { sendEmail, emailStatus, resetEmail, loginEmail, isAddress };
