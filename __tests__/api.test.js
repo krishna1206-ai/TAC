@@ -651,11 +651,21 @@ describe('admin: stops between cities', () => {
     expect(r.status).toBe(200);
     expect(r.body.booking).toMatchObject({ status: 'transit', step: 0 });
     await act({ action: 'checkpoint', kind: 'dispatched', city: 'Bharuch' });
-    await act({ action: 'checkpoint', kind: 'arrived', city: 'Vadodara, GJ' });
+    r = await act({ action: 'checkpoint', kind: 'arrived', city: 'Navsari' }); // not between Surat and Ahmedabad
+    expect(r.status).toBe(422);
+    expect(r.body.fields.city).toBe('Choose a city between pickup and drop: Ankleshwar, Bharuch, Vadodara');
+    await act({ action: 'checkpoint', kind: 'arrived', city: 'Vadodara' });
     await act({ action: 'advance' }); // reached city
     expect((await act({ action: 'checkpoint', kind: 'arrived', city: 'Nadiad' })).status).toBe(409); // too late
     const mine = (await call(routes.bookings, { jar: client })).body.bookings[0];
-    expect(mine.history.map(h => h.text).slice(-5)).toEqual(['Picked up', 'Arrived at Bharuch', 'Dispatched from Bharuch', 'Arrived at Vadodara GJ', 'Reached city']);
+    expect(mine.history.map(h => h.text).slice(-5)).toEqual(['Picked up', 'Arrived at Bharuch', 'Dispatched from Bharuch', 'Arrived at Vadodara', 'Reached city']);
     expect(mine.history.every(h => h.by === undefined)).toBe(true);
+
+    // Surat to Navsari: no cities in between.
+    const b2 = (await call(routes.bookings, { method: 'POST', jar: client, body: booking({ drop: 'Station Road, Navsari' }) })).body.booking;
+    await call(routes.adminBookings, { method: 'PATCH', jar: admin, body: { id: b2.id, action: 'assign', driverId: 'd2' } });
+    await call(routes.adminBookings, { method: 'PATCH', jar: admin, body: { id: b2.id, action: 'advance' } });
+    r = await call(routes.adminBookings, { method: 'PATCH', jar: admin, body: { id: b2.id, action: 'checkpoint', kind: 'arrived', city: 'Surat' } });
+    expect(r.status).toBe(409);
   });
 });

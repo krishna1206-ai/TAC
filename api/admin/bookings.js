@@ -19,7 +19,7 @@
 // (status, step and driver); otherwise 409 "changed" and the panel reloads.
 const { route, fail, str, check } = require('../_lib/app');
 const { SELECT, forAdmin, parseHistory, stage, NEXT, tripFields, insertBooking, fareFor, rupees, cancelReason } = require('../_lib/bookings');
-const { PAYMENTS, CANCEL_REASONS_TAC } = require('../_lib/catalog');
+const { PAYMENTS, CANCEL_REASONS_TAC, citiesBetween } = require('../_lib/catalog');
 const { sendSms } = require('../_lib/sms');
 
 /** Texts the booking's client (registered clients only); returns the SMS result. */
@@ -152,7 +152,14 @@ async function change({ db, body, admin }) {
     if (st !== 'picked') fail(409, 'cannot_checkpoint', { message: 'Stops can be added after pickup, before the goods reach the city.' });
     const city = str(body, 'city', 40).replace(/\s+/g, ' ').replace(/,/g, '');
     const kind = body.kind === 'dispatched' ? 'dispatched' : body.kind === 'arrived' ? 'arrived' : '';
-    check({ city: city.length < 2 ? 'Choose the city' : '', kind: kind ? '' : 'Choose arrived or dispatched' });
+    // Only cities on the road between pickup and drop (any city if either end is off the route).
+    const between = citiesBetween(r.from_addr, r.to_addr);
+    if (between && !between.length) fail(409, 'no_stops', { message: 'There are no cities between pickup and drop.' });
+    check({
+      city: city.length < 2 ? 'Choose the city'
+        : between && !between.some(c => c.toLowerCase() === city.toLowerCase()) ? `Choose a city between pickup and drop: ${between.join(', ')}` : '',
+      kind: kind ? '' : 'Choose arrived or dispatched',
+    });
     history.push({ at: now, text: kind === 'arrived' ? `Arrived at ${city}` : `Dispatched from ${city}` });
     // Status and step stay the same, so make sure nobody else changed the booking meanwhile.
     extra = r.updated_at == null ? ' AND updated_at IS NULL' : ` AND updated_at = ${Number(r.updated_at)}`;

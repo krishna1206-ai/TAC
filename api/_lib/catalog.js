@@ -21,6 +21,18 @@ const fmtKg = kg => (kg >= 1000 ? kg / 1000 + ' t' : kg + ' kg');
 // Shown on the client's Track screen for each step.
 const PROGRESS = { '-1': 0, 0: 0.1, 1: 0.4, 2: 0.65, 3: 0.85, 4: 1 };
 
+// Served cities in road order (Silvassa joins the highway at Vapi). Stops between two cities
+// must lie between them on this line. Keep in step with web/admin.html and the client's city list.
+const ROUTE = ['Silvassa', 'Vapi', 'Valsad', 'Navsari', 'Surat', 'Ankleshwar', 'Bharuch', 'Vadodara', 'Ahmedabad'];
+/** The served city at the end of an address ('Plot 4, Vesu, Surat' -> 'Surat'), or ''. */
+const routeCity = addr => ROUTE.find(c => c.toLowerCase() === String(addr || '').split(',').pop().trim().toLowerCase()) || '';
+/** Cities between two addresses in travel order, or null when either city isn't on the route. */
+function citiesBetween(from, to) {
+  const a = ROUTE.indexOf(routeCity(from)), b = ROUTE.indexOf(routeCity(to));
+  if (a < 0 || b < 0) return null;
+  return a < b ? ROUTE.slice(a + 1, b) : ROUTE.slice(b + 1, a).reverse();
+}
+
 const isEmail = v => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
 const isPhone = v => /^\+?[\d\s-]{10,15}$/.test(v);
 const normPlate = s => String(s).toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
@@ -33,5 +45,5 @@ const normLogin = v => {
 
 module.exports = {
   VEHICLES, GOODS, SLOTS, PAYMENTS, HELP_FEE, CANCEL_REASONS_TAC, CANCEL_REASONS_CLIENT, TICKET_TOPICS, ADDRESS_LABELS, PROGRESS,
-  fmtKg, isEmail, isPhone, normPlate, isPlate, normLogin,
+  fmtKg, isEmail, isPhone, normPlate, isPlate, normLogin, ROUTE, routeCity, citiesBetween,
 };

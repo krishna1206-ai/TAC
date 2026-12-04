@@ -444,8 +444,15 @@ const VEHICLE_CAP = { mini: 750, pickup: 1500, truck14: 4000, truck19: 9000, con
 const GOODS = ['Textiles', 'Electronics', 'Furniture', 'Food items', 'Machinery', 'Other'];
 const SLOTS = ['8 – 11 AM', '11 AM – 2 PM', '2 – 5 PM', '5 – 8 PM'];
 const PAYMENTS = ['Cash', 'UPI', 'Card'];
-// Cities for stops between cities (same as the client's booking form).
-const STOP_CITIES = ['Surat', 'Navsari', 'Valsad', 'Vapi', 'Silvassa', 'Bharuch', 'Ankleshwar', 'Vadodara', 'Ahmedabad'];
+// Served cities in road order (same as api/_lib/catalog.js). Stops must lie between pickup and drop.
+const ROUTE = ['Silvassa', 'Vapi', 'Valsad', 'Navsari', 'Surat', 'Ankleshwar', 'Bharuch', 'Vadodara', 'Ahmedabad'];
+const routeCity = addr => ROUTE.find(c => c.toLowerCase() === String(addr || '').split(',').pop().trim().toLowerCase()) || '';
+/** Cities between two addresses in travel order, or null when either city isn't on the route. */
+function citiesBetween(from, to) {
+  const a = ROUTE.indexOf(routeCity(from)), b = ROUTE.indexOf(routeCity(to));
+  if (a < 0 || b < 0) return null;
+  return a < b ? ROUTE.slice(a + 1, b) : ROUTE.slice(b + 1, a).reverse();
+}
 const CANCEL_REASONS = ['No vehicle available', 'Client asked to cancel', 'Area not served', 'Duplicate booking', 'Other']; // same as the server
 
 let CLIENTS = []; // client accounts, newest first
@@ -1310,18 +1317,27 @@ function openDrawer(id) {
         </div>
       </form>
       ${st === 'picked' ? (() => {
+        const between = citiesBetween(b.from, b.to);
+        const from = routeCity(b.from), to = routeCity(b.to);
+        if (between && !between.length) return `<h3>On the way</h3>
+          <p class="muted">No cities between ${esc(from)} and ${esc(to)}. Press “${esc(next.label)}” when the goods reach ${esc(to)}.</p>`;
         const last = [...b.history].reverse().find(h => /^(Arrived at|Dispatched from) /.test(h.text));
         const lastCity = last ? last.text.replace(/^(Arrived at|Dispatched from) /, '') : '';
-        const pick = last && /^Arrived/.test(last.text) ? lastCity : '';
+        // Suggest the next stop: the city it arrived at (to dispatch), else the next city on the way.
+        const pick = !between ? '' : last && /^Arrived/.test(last.text) ? lastCity
+          : between[between.indexOf(lastCity) + 1] || (last ? '' : between[0]);
         return `<h3>On the way</h3>
         <div class="fare-row" id="cp-row">
-          <label>City<select id="cp-city"><option value="">Choose…</option>${options(STOP_CITIES, STOP_CITIES.includes(pick) ? pick : '')}<option value="__other"${pick && !STOP_CITIES.includes(pick) ? ' selected' : ''}>Other city</option></select></label>
-          <label id="cp-other" ${pick && !STOP_CITIES.includes(pick) ? '' : 'hidden'}>City name<input id="cp-cityx" maxlength="40" value="${esc(pick && !STOP_CITIES.includes(pick) ? pick : '')}" placeholder="e.g. Kim"></label>
+          ${between
+            ? `<label>City<select id="cp-city"><option value="">Choose…</option>${options(between, between.includes(pick) ? pick : '')}</select></label>`
+            : '<label>City<input id="cp-cityx" maxlength="40" placeholder="e.g. Kim"></label>'}
           <button class="btn" type="button" id="cp-arrived">Arrived</button>
           <button class="btn" type="button" id="cp-dispatched">Dispatched</button>
         </div>
-        <p class="hint">Log stops between cities, e.g. arrived at Bharuch, then dispatched from Bharuch. The client sees them in the journey.
-          When the goods reach the drop city, press “${esc(next.label)}”.</p>`;
+        <p class="hint">${between
+          ? `Cities between ${esc(from)} and ${esc(to)}, in order. Log when the goods arrive at and leave each one.`
+          : 'Pickup or drop is outside the listed cities, so type the city.'}
+          The client sees them in the journey. When the goods reach the drop city, press “${esc(next.label)}”.</p>`;
       })() : ''}
 
       <h3>History</h3>
@@ -1352,12 +1368,8 @@ function openDrawer(id) {
   });
   $('dr-next')?.addEventListener('click', () => update({ action: 'advance' }, next.text));
   // Stops between cities (while picked up).
-  $('cp-city')?.addEventListener('change', () => {
-    $('cp-other').hidden = $('cp-city').value !== '__other';
-    if (!$('cp-other').hidden) $('cp-cityx').focus();
-  });
   ['arrived', 'dispatched'].forEach(kind => $(`cp-${kind}`)?.addEventListener('click', () => {
-    const city = $('cp-city').value === '__other' ? $('cp-cityx').value.trim() : $('cp-city').value;
+    const city = ($('cp-city') || $('cp-cityx')).value.trim();
     if (city.length < 2) return toast('Choose the city first');
     update({ action: 'checkpoint', kind, city }, kind === 'arrived' ? `Arrived at ${city}` : `Dispatched from ${city}`);
   }));
